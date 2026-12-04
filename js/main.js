@@ -56,13 +56,26 @@ async function render() {
 core.render = render;
 window.addEventListener('hashchange', () => { core.keepScroll = false; render(); });
 
+// 左側選單收合（只影響電腦版），記在這台瀏覽器
+const NAV_KEY = 'dike-nav-collapsed';
+function navCollapsed() { try { return localStorage.getItem(NAV_KEY) === '1'; } catch { return false; } }
+function toggleNav() {
+  const shellEl = document.querySelector('.shell');
+  if (!shellEl) return;
+  const on = shellEl.classList.toggle('nav-collapsed');
+  try { localStorage.setItem(NAV_KEY, on ? '1' : '0'); } catch { /* 忽略 */ }
+  const btn = shellEl.querySelector('.nav-toggle');
+  const label = on ? '展開左側選單' : '收合左側選單';
+  btn.setAttribute('aria-label', label); btn.title = label;
+}
+
 function shell(active, content) {
   const u = S.user;
   const pill = u.mode === 'semester'
     ? `<span class="status-pill semester">${esc(u.semester)} 學期中</span>`
     : `<span class="status-pill">${esc(u.semester)} 選課中</span>`;
   const nav = isAdmin() ? [...NAV, ['admin', '管理後台']] : NAV;
-  return `<div class="shell">
+  return `<div class="shell ${navCollapsed() ? 'nav-collapsed' : ''}">
     <aside class="sidebar">
       <a class="brand" href="#/home"><div class="brand-logo"><span></span><span></span><span></span><span></span></div>中央地科順起來</a>
       <nav aria-label="主選單">${nav.map(([k, l]) => `<a class="nav-item ${k === active ? 'active' : ''}" href="#/${k}" ${k === active ? 'aria-current="page"' : ''}>${icon(k)}${l}</a>`).join('')}</nav>
@@ -70,6 +83,7 @@ function shell(active, content) {
     </aside>
     <main class="main">
       <div class="topbar">
+        <button type="button" class="nav-toggle" data-action="toggle-nav" aria-label="${navCollapsed() ? '展開左側選單' : '收合左側選單'}" title="${navCollapsed() ? '展開左側選單' : '收合左側選單'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
         <form class="search" data-form="search" role="search"><input name="q" placeholder="搜尋課程或考古題" aria-label="搜尋課程或考古題"></form>
         ${pill}
         <div class="user-menu">
@@ -105,6 +119,7 @@ function reportModal() {
 // ---------- 事件分派 ----------
 const actions = Object.assign({}, gate.actions, home.actions, select.actions, course.actions, aiView.actions, timetable.actions, exams.actions, me.actions, admin.actions, {
   report: reportModal,
+  'toggle-nav': toggleNav,
   'user-menu'(el) { toggleUserMenu(el.closest('.user-menu')); },
   'close-modal': closeModal,
   backdrop(el, e) { if (e.target === el) closeModal(); },
