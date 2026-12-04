@@ -1,0 +1,278 @@
+// F12 考古題庫（瀏覽、檢視、上傳、學長姐重點）、F13 臨時抱佛腳
+import { db, ai } from '../services/index.js';
+import { S, refresh, courseName, teacherHistory, nowSemester } from '../state.js';
+import { esc, toast, openModal, closeModal, modalHead, empty } from '../ui.js';
+import { EXAM_TYPES, semYear } from '../logic/schedule.js';
+import { shareText, STATUS_LABEL } from '../logic/share.js';
+import { fileToPages } from '../logic/media.js';
+import { core } from '../core.js';
+
+const st = () => S.ui.ex || (S.ui.ex = { course: '', type: '全部', teacher: '', q: '', cram: false, tab: 'must', kit: null, kitFor: '', card: 0, flip: false, answers: {} });
+const usersById = () => Object.fromEntries(S.people.map(u => [u.uid, u]));
+const yearsList = () => { const y = semYear(nowSemester()); return [y, y - 1, y - 2, y - 3, y - 4]; };
+
+export function setParams(params) {
+  const s = st();
+  if (params.has('course')) { const c = params.get('course'); if (c !== s.course) { s.course = c; s.kit = null; } }
+  if (params.has('cram')) s.cram = params.get('cram') === '1' && !!s.course;
+  if (params.get('upload') === '1') setTimeout(openUpload, 0);
+}
+
+export function render() {
+  const s = st();
+  if (s.course && s.cram && s.kitFor !== s.course) loadKit();
+  const visible = S.exams.filter(e => e.status === 'approved' || e.uploaderUid === S.account.uid);
+  const head = `<div class="page-head"><div><h1>考古題庫</h1><p class="muted">依學年度整理，請注意授課教授與年份，舊經驗不一定適用</p></div>
+    <div class="row"><button class="btn secondary" data-action="note-open">上傳重點</button><button class="btn" data-action="upload-open">上傳考古題</button></div></div>`;
+
+  if (!s.course) {
+    const byCourse = S.catalog.courses.map(c => ({ c, list: visible.filter(e => e.courseId === c.id) }))
+      .filter(x => (!s.q || x.c.name.includes(s.q)));
+    const has = byCourse.filter(x => x.list.length);
+    return `${head}
+      <form data-form="exam-search" class="search-big"><input name="q" class="input" placeholder="輸入課名，例如：微分方程" value="${esc(s.q)}" aria-label="搜尋課程"><button class="btn">搜尋</button></form>
+      ${has.length ? `<div class="grid grid-3">${has.map(({ c, list }) => `<button class="card course-tile" data-action="ex-course" data-id="${c.id}"><b>${esc(c.name)}</b><span class="small muted">${list.length} 份・最新 ${Math.max(...list.map(e => e.year))} 學年度</span></button>`).join('')}</div>`
+        : `<div class="card">${empty(s.q ? `找不到「${esc(s.q)}」的考古題` : '還沒有你看得到的考古題', '<button class="btn secondary small" data-action="upload-open">上傳第一份</button>')}</div>`}
+      ${s.q && byCourse.some(x => !x.list.length) ? `<p class="small muted" style="margin-top:12px">${byCourse.filter(x => !x.list.length).map(x => esc(x.c.name)).join('、')} 目前沒有考古題。</p>` : ''}`;
+  }
+
+  const c = S.courseMap[s.course];
+  let list = visible.filter(e => e.courseId === s.course);
+  const teachers = [...new Set(list.map(e => e.teacher))];
+  if (s.type !== '全部') list = list.filter(e => e.examType === s.type);
+  if (s.teacher) list = list.filter(e => e.teacher === s.teacher);
+  const years = [...new Set(list.map(e => e.year))].sort((a, b) => b - a);
+  const notes = S.notes.filter(n => n.courseId === s.course && !n.examId);
+  const people = usersById();
+
+  const left = `<div>
+    <div class="chips" style="margin-bottom:12px">
+      ${['全部', ...EXAM_TYPES].map(t => `<button class="chip ${s.type === t ? 'on' : ''}" data-action="ex-type" data-v="${t}" aria-pressed="${s.type === t}">${t}</button>`).join('')}
+      <select class="input small-input" data-ex-teacher aria-label="篩選教授"><option value="">教授：全部</option>${teachers.map(t => `<option ${s.teacher === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+    </div>
+    ${years.length ? years.map(y => `<h3 class="year-head">${y} 學年度</h3>${list.filter(e => e.year === y).map(e => `
+      <button class="exam-card" data-action="ex-view" data-id="${e.id}">
+        <span class="exam-thumb" aria-hidden="true">${e.pageCount}<small>頁</small></span>
+        <span class="grow"><b>${esc(e.examType)}・${esc(e.teacher)}</b><span class="small muted">已被 ${e.viewCount} 人使用${e.uploaderUid === S.account.uid ? `・${shareText(e.share, people)}` : ''}</span></span>
+        ${e.hasNotes ? '<span class="tag">含學長姐重點</span>' : ''}${e.status !== 'approved' ? `<span class="tag amber">${STATUS_LABEL[e.status]}</span>` : ''}
+      </button>`).join('')}`).join('') : `<div class="card">${empty('這個條件下沒有考古題')}</div>`}
+    ${notes.length ? `<h3 class="year-head">學長姐整理的重點</h3>${notes.map(n => `<div class="card soft note"><div class="small muted">${n.year} 學年度${n.status !== 'approved' ? `・<span class="tag amber">${STATUS_LABEL[n.status]}</span>` : ''}</div><p>${esc(n.text)}</p></div>`).join('')}` : ''}
+  </div>`;
+
+  return `${head}
+    <div class="row" style="margin-bottom:16px"><button class="btn ghost small" data-action="ex-back">← 全部課程</button><h2>${esc(c.name)}</h2>
+      <span class="small muted">歷年教授：${[...new Map(teacherHistory(c.id).map(o => [semYear(o.semester), o])).values()].map(o => `${semYear(o.semester)} ${esc(o.teacher)}`).join('、')}</span></div>
+    <div class="split">${left}<div>${cramCard()}</div></div>`;
+}
+
+// ---------- 臨時抱佛腳 ----------
+async function loadKit() {
+  const s = st();
+  s.kitFor = s.course; s.kit = 'loading';
+  try {
+    let kit = await db.getAiCache(S.account.uid, s.course);
+    if (!kit) {
+      const exams = S.exams.filter(e => e.courseId === s.course && e.status === 'approved');
+      const notes = S.notes.filter(n => n.courseId === s.course && n.status === 'approved');
+      if (!exams.length) { s.kit = 'none'; core.render(); return; }
+      kit = await ai.cramKit(courseName(s.course), exams, notes);
+      await db.saveAiCache(S.account.uid, s.course, kit);
+    }
+    s.kit = kit; s.card = 0; s.flip = false; s.answers = {};
+  } catch { s.kit = 'error'; }
+  if (S.ui.ex === s && location.hash.startsWith('#/exams')) core.render();
+}
+
+function cramCard() {
+  const s = st();
+  if (!s.cram) return `<div class="card hero"><h2>🔥 臨時抱佛腳</h2><p>AI 會讀這門課的歷年考古題與學長姐重點，整理成必考清單、速記卡與快問快答。</p><button class="btn" data-action="cram-open">開始臨時抱佛腳</button></div>`;
+  const k = s.kit;
+  if (!k || k === 'loading') return `<div class="card hero">${empty('AI 正在分析歷年考題…')}</div>`;
+  if (k === 'none') return `<div class="card hero">${empty('這門課還沒有公開的考古題，AI 沒有資料可以分析。')}</div>`;
+  if (k === 'error') return `<div class="card hero">${empty('AI 暫時沒有回應', '<button class="btn secondary small" data-action="cram-retry">再試一次</button>')}</div>`;
+  const tabs = [['must', '必考清單'], ['cards', '速記卡'], ['quiz', '快問快答']];
+  let body = '';
+  if (s.tab === 'must') {
+    body = `<ol class="must">${k.must.map(m => `<li><span class="grow">${esc(m.topic)}</span><span class="small muted">${m.total ? `${m.total} 份考 ${m.count} 次` : ''}</span><span class="bar"><i style="width:${m.total ? (m.count / m.total) * 100 : 0}%"></i></span></li>`).join('')}</ol>
+      <button class="btn block" data-action="cram-tab" data-v="cards">開始翻速記卡</button>`;
+  } else if (s.tab === 'cards') {
+    const [front, back] = k.cards[s.card];
+    body = `<button class="flash ${s.flip ? 'flipped' : ''}" data-action="card-flip" aria-label="翻面"><span class="small muted">${s.flip ? '答案' : '題目'}（點一下翻面）</span><b>${esc(s.flip ? back : front)}</b></button>
+      <div class="row between"><button class="btn ghost small" data-action="card-move" data-d="-1" ${s.card === 0 ? 'disabled' : ''}>← 上一張</button><span class="small muted">${s.card + 1} / ${k.cards.length}</span><button class="btn ghost small" data-action="card-move" data-d="1" ${s.card === k.cards.length - 1 ? 'disabled' : ''}>下一張 →</button></div>`;
+  } else {
+    if (!k.quiz.length) body = empty('考古題還不夠多，快問快答會在資料足夠後產生。');
+    else {
+      const done = Object.keys(s.answers).length;
+      const score = k.quiz.filter((q, i) => s.answers[i] === q[2]).length;
+      body = `<p class="small muted">共 ${k.quiz.length} 題・已作答 ${done} 題${done === k.quiz.length ? `・答對 ${score} 題` : ''}</p>
+        <ol class="quiz">${k.quiz.map(([q, opts, ans, why], i) => {
+          const a = s.answers[i];
+          return `<li><b>${esc(q)}</b><div class="opts">${opts.map((o, j) => `<button class="opt ${a === undefined ? '' : j === ans ? 'right' : j === a ? 'wrong' : ''}" data-action="quiz-answer" data-q="${i}" data-a="${j}" ${a !== undefined ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>
+            ${a !== undefined ? `<p class="small ${a === ans ? 'ok' : 'warn'}">${a === ans ? '答對了！' : '再想想～'} ${esc(why)}</p>` : ''}</li>`;
+        }).join('')}</ol>
+        ${done ? '<button class="btn ghost small" data-action="quiz-reset">重新作答</button>' : ''}`;
+    }
+  }
+  return `<div class="card hero">
+    <div class="row between"><h2>🔥 臨時抱佛腳</h2><button class="btn ghost small" data-action="cram-close">收起</button></div>
+    <p class="small muted">AI 已分析 ${k.basedOn} 份歷年考題${k.generic ? '（資料較少，內容較簡略）' : ''}</p>
+    <div class="tabs">${tabs.map(([v, l]) => `<button class="tab ${s.tab === v ? 'on' : ''}" data-action="cram-tab" data-v="${v}">${l}</button>`).join('')}</div>
+    ${body}
+  </div>`;
+}
+
+// ---------- 檢視考古題 ----------
+async function viewExam(id) {
+  const e = S.exams.find(x => x.id === id);
+  openModal(`${modalHead(`${courseName(e.courseId)} ${e.year} 學年度 ${e.examType}`)}${empty('載入中…')}`, true);
+  try {
+    const pages = await db.getExamPages(S.account.uid, id);
+    const count = await db.recordView(S.account.uid, id);
+    e.viewCount = count;
+    const notes = S.notes.filter(n => n.examId === id);
+    openModal(`${modalHead(`${courseName(e.courseId)} ${e.year} 學年度 ${e.examType}`)}
+      <p class="muted small" style="margin-top:-8px">${esc(e.teacher)}・${e.pageCount} 頁・已被 ${count} 人使用</p>
+      ${notes.length ? notes.map(n => `<div class="card soft note"><b>學長姐重點</b><p>${esc(n.text)}</p></div>`).join('') : ''}
+      <div class="pages">${pages.map((src, i) => `<img src="${src}" alt="第 ${i + 1} 頁" loading="lazy">`).join('')}</div>`, true);
+    core.render();
+  } catch (err) { closeModal(); toast(err.message); }
+}
+
+// ---------- 上傳考古題 ----------
+function shareFields() {
+  const years = yearsList();
+  const people = S.people.filter(u => u.uid !== S.account.uid);
+  return `<fieldset class="share"><legend>分享範圍</legend>
+    <label class="row small"><input type="radio" name="shareMode" value="all" checked> 所有已核可的人</label>
+    <label class="row small"><input type="radio" name="shareMode" value="years"> 只給指定入學年度：</label>
+    <div class="chips indent">${years.map(y => `<label class="chip"><input type="checkbox" name="shareYears" value="${y}"> ${y} 級</label>`).join('')}</div>
+    <label class="row small"><input type="radio" name="shareMode" value="users"> 只給指定的人：</label>
+    <div class="chips indent">${people.map(u => `<label class="chip"><input type="checkbox" name="shareUsers" value="${u.uid}"> ${esc(u.name)}（${u.entryYear} 級）</label>`).join('')}</div>
+  </fieldset>`;
+}
+function readShare(fd) {
+  const mode = fd.get('shareMode');
+  if (mode === 'years') { const years = fd.getAll('shareYears').map(Number); return years.length ? { mode, years } : null; }
+  if (mode === 'users') { const users = fd.getAll('shareUsers'); return users.length ? { mode, users } : null; }
+  return { mode: 'all' };
+}
+
+function openUpload() {
+  S.ui.up = { items: [] };
+  renderUpload();
+}
+function renderUpload() {
+  const up = S.ui.up;
+  const courses = S.catalog.courses;
+  const years = yearsList();
+  const teacherOpts = id => [...new Set(teacherHistory(id).map(o => o.teacher))];
+  openModal(`${modalHead('上傳考古題')}
+    <p class="small muted" style="margin-top:-8px">可以一次選多個照片或 PDF。PDF 會在你的瀏覽器裡逐頁轉成圖片，所有圖片都會壓縮後再上傳。只上傳允許分享的內容。</p>
+    <label class="dropzone"><input type="file" accept="image/*,application/pdf" multiple data-upload-files> 選擇檔案（照片或 PDF，可多選）</label>
+    <form data-form="upload">
+      ${up.items.map((it, i) => `<div class="up-item">
+        <div class="up-thumb">${it.pages ? `<img src="${it.pages[0]}" alt="">` : '<span class="small muted">處理中…</span>'}</div>
+        <div class="grow">
+          <b class="small">${esc(it.name)}</b> <span class="small muted">${it.pages ? `${it.pages.length} 頁` : ''}</span>
+          ${it.error ? `<p class="warn">⚠ ${esc(it.error)}</p>` : it.meta ? `
+          <p class="small ${it.meta.confidence >= 0.75 ? 'ok' : 'warn'}">${it.meta.confidence >= 0.75 ? '✓ AI 已自動判斷，請確認' : 'AI 無法完全判斷，請補上空白欄位'}</p>
+          <div class="row">
+            <div class="field"><label>課程</label><select class="input" name="course-${i}" required><option value="">請選擇</option>${courses.map(c => `<option value="${c.id}" ${it.meta.courseId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+            <div class="field"><label>學年度</label><select class="input" name="year-${i}" required><option value="">請選擇</option>${years.map(y => `<option ${Number(it.meta.year) === y ? 'selected' : ''}>${y}</option>`).join('')}</select></div>
+          </div>
+          <div class="row">
+            <div class="field"><label>授課教授</label><input class="input" name="teacher-${i}" required maxlength="10" value="${esc(it.meta.teacher)}" list="tlist-${i}"><datalist id="tlist-${i}">${(it.meta.courseId ? teacherOpts(it.meta.courseId) : []).map(t => `<option value="${esc(t)}">`).join('')}</datalist></div>
+            <div class="field"><label>考試類型</label><select class="input" name="type-${i}" required><option value="">請選擇</option>${EXAM_TYPES.map(t => `<option ${it.meta.examType === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+          </div>
+          <div class="field"><label>學長姐重點（選填）</label><textarea class="input" name="note-${i}" rows="2" maxlength="400" placeholder="例如：第 3 題是課本例題改數字"></textarea></div>` : '<p class="small muted">AI 判斷中…</p>'}
+        </div>
+        <button type="button" class="btn ghost small" data-action="up-remove" data-i="${i}">移除</button>
+      </div>`).join('')}
+      ${up.items.length ? `${shareFields()}<button class="btn block" ${up.items.some(it => !it.meta && !it.error) ? 'disabled' : ''}>送出審核</button>` : ''}
+    </form>`, true);
+}
+
+async function handleFiles(files) {
+  const up = S.ui.up;
+  const start = up.items.length;
+  [...files].forEach(f => up.items.push({ name: f.name, file: f }));
+  renderUpload();
+  // 全部處理完才重畫一次，避免使用者正在修改的欄位被覆蓋
+  await Promise.all(up.items.slice(start).map(async it => {
+    try {
+      const [pages, meta] = await Promise.all([fileToPages(it.file), ai.classifyUpload(it.file.name, S.catalog)]);
+      it.pages = pages; it.meta = meta;
+    } catch (e) { it.error = /import|fetch|module/i.test(e.message) ? 'PDF 轉換工具載入失敗，請確認網路連線' : e.message; }
+  }));
+  if (S.ui.up === up) renderUpload();
+}
+
+// ---------- 上傳重點 ----------
+function openNote() {
+  const s = st();
+  openModal(`${modalHead('上傳學長姐重點')}
+    <form data-form="note">
+      <div class="row">
+        <div class="field"><label for="nt-c">課程</label><select id="nt-c" name="courseId" class="input" required><option value="">請選擇</option>${S.catalog.courses.map(c => `<option value="${c.id}" ${s.course === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+        <div class="field"><label for="nt-y">學年度</label><select id="nt-y" name="year" class="input">${yearsList().map(y => `<option>${y}</option>`).join('')}</select></div>
+      </div>
+      <div class="field"><label for="nt-t">重點內容</label><textarea id="nt-t" name="text" class="input" rows="5" maxlength="800" required placeholder="這一年考試的重點、老師的出題習慣……"></textarea></div>
+      ${shareFields()}
+      <button class="btn block">送出審核</button>
+    </form>`);
+}
+
+export const actions = {
+  'ex-course'(el) { location.hash = `#/exams?course=${el.dataset.id}`; },
+  'ex-back'() { S.ui.ex = { ...st(), course: '', cram: false }; location.hash = '#/exams'; },
+  'ex-type'(el) { st().type = el.dataset.v; core.render(); },
+  'ex-view'(el) { viewExam(el.dataset.id); },
+  'cram-open'() { st().cram = true; core.render(); },
+  'cram-close'() { st().cram = false; core.render(); },
+  'cram-retry'() { st().kitFor = ''; core.render(); },
+  'cram-tab'(el) { st().tab = el.dataset.v; core.render(); },
+  'card-flip'() { st().flip = !st().flip; core.render(); },
+  'card-move'(el) { const s = st(); s.card += Number(el.dataset.d); s.flip = false; core.render(); },
+  'quiz-answer'(el) { st().answers[Number(el.dataset.q)] = Number(el.dataset.a); core.render(); },
+  'quiz-reset'() { st().answers = {}; core.render(); },
+  'upload-open': openUpload,
+  'note-open': openNote,
+  'up-remove'(el) { S.ui.up.items.splice(Number(el.dataset.i), 1); renderUpload(); }
+};
+
+export const forms = {
+  'exam-search'(fd) { st().q = fd.get('q').trim(); core.render(); },
+  async upload(fd) {
+    const share = readShare(fd);
+    if (!share) { toast('請勾選要分享的入學年度或對象'); return; }
+    const items = S.ui.up.items.filter(it => it.pages && it.meta);
+    if (!items.length) { toast('沒有可以送出的檔案'); return; }
+    try {
+      for (let i = 0; i < S.ui.up.items.length; i++) {
+        const it = S.ui.up.items[i];
+        if (!it.pages || !it.meta) continue;
+        await db.addExam(S.account.uid, { courseId: fd.get(`course-${i}`), year: Number(fd.get(`year-${i}`)), teacher: fd.get(`teacher-${i}`).trim(), examType: fd.get(`type-${i}`), share }, it.pages, fd.get(`note-${i}`).trim());
+      }
+    } catch (e) { toast('上傳失敗：' + e.message); return; }
+    await refresh.exams();
+    closeModal();
+    toast(`已送出 ${items.length} 份，管理員審核通過後公開`);
+    core.render();
+  },
+  async note(fd) {
+    const share = readShare(fd);
+    if (!share) { toast('請勾選要分享的入學年度或對象'); return; }
+    await db.addNote(S.account.uid, { courseId: fd.get('courseId'), year: Number(fd.get('year')), examId: null, text: fd.get('text').trim(), share });
+    await refresh.exams();
+    closeModal();
+    toast('已送出重點，管理員審核通過後公開');
+    core.render();
+  }
+};
+
+export const change = {
+  'upload-files'(el) { if (el.files.length) handleFiles(el.files); },
+  'ex-teacher'(el) { st().teacher = el.value; core.render(); }
+};
+
+export const search = q => { st().q = q; st().course = ''; };

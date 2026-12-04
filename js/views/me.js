@@ -1,0 +1,88 @@
+// 我的：基本資料、興趣、目標學程、已修課程、學期狀態、我的回報（F03 修改、F08、F16）
+import { db, auth } from '../services/index.js';
+import { S, saveUser, selectSemester, courseName } from '../state.js';
+import { esc, toast } from '../ui.js';
+import { INTERESTS, TYPE_LABEL } from '../logic/schedule.js';
+import { ROLE_LABEL } from '../logic/share.js';
+import { core } from '../core.js';
+
+export async function preload() { S.ui.myReports = await db.listMyReports(S.account.uid); }
+
+export function render() {
+  const p = S.user;
+  const reports = S.ui.myReports || [];
+  const next = selectSemester();
+  const canStartNext = p.mode === 'semester' && p.semester < next;
+  return `
+    <div class="page-head"><div><h1>我的</h1><p class="muted">${esc(p.name)}・${esc(p.studentId)}・${p.entryYear} 級・${ROLE_LABEL[p.role]}・${esc(p.email)}</p></div></div>
+    <div class="grid grid-2">
+      <div class="card">
+        <h2>基本資料與目標</h2>
+        <form data-form="basic">
+          <div class="field" style="max-width:200px"><label for="m-grade">年級</label><select id="m-grade" name="grade" class="input">${[1, 2, 3, 4].map(g => `<option value="${g}" ${g === Number(p.grade) ? 'selected' : ''}>大${'一二三四'[g - 1]}</option>`).join('')}</select></div>
+          <h3>興趣</h3>
+          <div class="chips" style="margin:8px 0 16px">${INTERESTS.map(t => `<label class="chip ${(p.interests || []).includes(t) ? 'on' : ''}"><input type="checkbox" name="interests" value="${t}" ${(p.interests || []).includes(t) ? 'checked' : ''} class="sr-only">${t}</label>`).join('')}</div>
+          <h3>目標學程</h3>
+          <div style="margin:8px 0 16px">${S.catalog.programs.map(pr => `<label class="row small check"><input type="checkbox" name="programs" value="${pr.id}" ${(p.programs || []).includes(pr.id) ? 'checked' : ''}> ${esc(pr.name)}（${pr.kind}・${pr.need} 學分）</label>`).join('')}</div>
+          <button class="btn">儲存</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2>已修課程</h2>
+        <form data-form="completed">
+          <div class="two-col" style="margin:8px 0 16px">${S.catalog.courses.map(c => `<label class="row small check"><input type="checkbox" name="completed" value="${c.id}" ${(p.completed || []).includes(c.id) ? 'checked' : ''}> ${esc(c.name)}（${TYPE_LABEL[c.type]}・${c.credits}）</label>`).join('')}</div>
+          <button class="btn">儲存</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2>學期狀態</h2>
+        <p class="small">${p.mode === 'semester' ? `目前是 <b>${esc(p.semester)} 學期中模式</b>，首頁顯示課表與考試提醒。` : `目前是 <b>${esc(p.semester)} 選課模式</b>，首頁顯示選課助手。`}</p>
+        <div class="row">
+          ${p.mode === 'semester' ? '<button class="btn secondary" data-action="back-to-select">回到選課模式（加退選）</button>' : '<a class="btn secondary" href="#/select">去確定本學期課程</a>'}
+          ${canStartNext ? `<button class="btn" data-action="start-next">開始 ${next} 學期選課</button>` : ''}
+        </div>
+        ${canStartNext ? '<p class="small muted">開始下學期選課前，記得先把這學期修完的課勾進「已修課程」。</p>' : ''}
+      </div>
+      <div class="card">
+        <h2>我的回報</h2>
+        ${reports.length ? `<ul class="list">${reports.map(r => `<li class="list-item col"><div class="row between"><b class="small">${esc(r.type)}</b><span class="tag ${r.status === '已解決' ? 'green' : r.status === '處理中' ? '' : 'amber'}">${r.status}</span></div><div class="small">${esc(r.text)}</div>${r.reply ? `<div class="small reply">管理員回覆：${esc(r.reply)}</div>` : ''}<div class="small muted">${esc(r.createdAt)}</div></li>`).join('')}</ul>` : '<p class="small muted">還沒有回報。發現問題可以按右下角的「回報問題」。</p>'}
+      </div>
+      <div class="card">
+        <h2>帳號</h2>
+        <div class="row"><button class="btn secondary" data-action="logout">登出</button>${auth.isMock ? '<button class="btn ghost" data-action="reset-mock">重設模擬資料</button>' : ''}</div>
+        ${auth.isMock ? '<p class="small muted">目前使用模擬資料，重設會把所有示範帳號的資料恢復成初始狀態。</p>' : ''}
+      </div>
+    </div>`;
+}
+
+export const actions = {
+  async 'start-next'() {
+    const next = selectSemester();
+    if (!confirm(`開始 ${next} 學期選課後，課表會清空重新排。這學期修完的課已經勾進「已修課程」了嗎？`)) return;
+    await saveUser({ mode: 'select', semester: next, plan: [], feedbackDismissed: null });
+    toast(`開始 ${next} 學期選課`);
+    core.go('select');
+  },
+  async 'reset-mock'() {
+    if (!confirm('確定要把模擬資料恢復成初始狀態嗎？')) return;
+    db.resetAll(); S.ui = {};
+    await auth.signOut();
+    location.hash = '';
+  }
+};
+
+export const forms = {
+  async basic(fd) {
+    await saveUser({ grade: Number(fd.get('grade')), interests: fd.getAll('interests'), programs: fd.getAll('programs') });
+    toast('已儲存'); core.render();
+  },
+  async completed(fd) {
+    await saveUser({ completed: fd.getAll('completed') });
+    toast('已儲存已修課程'); core.render();
+  }
+};
+
+export const change = {
+  interests(el) { el.closest('.chip').classList.toggle('on', el.checked); }
+};
+export { courseName };

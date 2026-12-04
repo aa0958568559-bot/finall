@@ -1,0 +1,166 @@
+// F04 選課助手、F05 不能上課的時段、F08 確定課程與模式切換
+import { S, saveUser, offeringsOf, courseName, ratingsMap } from '../state.js';
+import { esc, toast, timetable, empty } from '../ui.js';
+import { conflictsFor, equivalentHits, offeringOf, slotText, slotsText, toMin, TYPE_LABEL, DAY_LABEL } from '../logic/schedule.js';
+import { programsOf, sumCredits } from '../logic/credits.js';
+import { core } from '../core.js';
+
+const F = () => S.ui.selFilter || (S.ui.selFilter = { type: 'all', mine: false, q: '' });
+
+export function planItems(planIds, semester) {
+  const offs = offeringsOf(semester);
+  return planIds.map((id, i) => { const o = offeringOf(offs, id); return o ? { name: courseName(id), sub: o.room, slots: o.slots, color: i } : null; }).filter(Boolean);
+}
+
+export function render() {
+  const p = S.user;
+  const f = F();
+  const plan = p.plan || [];
+  const completed = p.completed || [];
+  const unavailable = p.unavailable || [];
+  const offerings = offeringsOf(p.semester);
+  const ratings = ratingsMap();
+  const mine = new Set((p.programs || []).flatMap(id => S.catalog.programs.find(x => x.id === id)?.courses || []));
+  const q = f.q.trim();
+  const list = offerings.map(o => ({ o, c: S.courseMap[o.courseId] })).filter(({ o, c }) => c &&
+    (f.type === 'all' || c.type === f.type) && (!f.mine || mine.has(c.id)) &&
+    (!q || c.name.includes(q) || o.teacher.includes(q)));
+
+  const cards = list.map(({ o, c }) => {
+    const inPlan = plan.includes(c.id);
+    const done = completed.includes(c.id);
+    const progs = programsOf(S.catalog.programs, c.id);
+    const myProgs = progs.filter(pr => (p.programs || []).includes(pr.id));
+    const cf = conflictsFor(c.id, plan, offerings, unavailable);
+    const eqDone = equivalentHits(c, completed);
+    const eqPlan = equivalentHits(c, plan.filter(id => id !== c.id));
+    const warns = [];
+    if (!inPlan && cf.courses.length) warns.push(`與 ${cf.courses.map(courseName).join('、')} 衝堂`);
+    if (cf.blocked.length) warns.push(`撞到不能上課的時段：${cf.blocked.map(b => b.label).join('、')}`);
+    if (!done && eqDone.length) warns.push(`已修過可互相抵用的 ${eqDone.map(courseName).join('、')}，只能採計一門`);
+    if (eqPlan.length) warns.push(`與已排的 ${eqPlan.map(courseName).join('、')} 可互相抵用，只能採計一門`);
+    const eq = (c.equivalents || []).map(courseName).filter(Boolean).join('、');
+    const r = ratings[c.id];
+    return `<div class="course ${inPlan ? 'in-plan' : ''} ${done ? 'done' : ''}">
+      <div class="grow">
+        <div class="row between"><h3><button class="linklike" data-action="detail" data-id="${c.id}">${esc(c.name)}</button></h3>${r ? `<span class="rating">★ ${r.overall}</span>` : '<span class="small muted">評價未滿 3 筆</span>'}</div>
+        <div class="meta">${c.credits} 學分・${TYPE_LABEL[c.type]}・${esc(o.teacher)}・${slotsText(o.slots)}</div>
+        <div class="tags">
+          ${progs.length ? `<span class="tag green">可同時滿足 ${progs.length} 個學程</span>` : ''}
+          ${myProgs.map((pr, i) => `<span class="tag p${i % 3}">${esc(pr.name)}</span>`).join('')}
+          ${eq ? `<span class="tag">與 ${esc(eq)} 可互相抵用</span>` : ''}
+          <span class="tag">建議 ${esc(c.grade)}</span>
+        </div>
+        ${warns.map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}
+      </div>
+      ${done ? '<span class="tag green">已修過</span>' : `<button class="btn small ${inPlan ? 'secondary' : 'outline'}" data-action="toggle-plan" data-id="${c.id}">${inPlan ? '移出課表' : '加入課表'}</button>`}
+    </div>`;
+  }).join('');
+
+  const confirmed = p.mode === 'semester';
+  return `
+    <div class="page-head"><div><h1>選課助手</h1><p class="muted">${esc(p.semester)} 學期開課・點課名可以看詳細資訊與評價</p></div></div>
+    <div class="split">
+      <div>
+        <div class="chips" style="margin-bottom:16px">
+          ${[['all', '全部'], ['required', '必修'], ['elective', '選修'], ['general', '通識']].map(([k, l]) => `<button class="chip ${f.type === k ? 'on' : ''}" data-action="sel-type" data-v="${k}" aria-pressed="${f.type === k}">${l}</button>`).join('')}
+          <button class="chip ${f.mine ? 'on' : ''}" data-action="sel-mine" aria-pressed="${f.mine}">只看我的學程</button>
+          ${q ? `<button class="chip on" data-action="sel-clear">搜尋：${esc(q)} ✕</button>` : ''}
+        </div>
+        ${cards || `<div class="card">${empty('找不到符合的課程，換個篩選條件試試看', '<button class="btn secondary small" data-action="sel-reset">清除篩選</button>')}</div>`}
+      </div>
+      <div class="grid">
+        <div class="card">
+          <div class="card-head"><h2>預覽課表</h2><span class="muted small">${plan.length} 門・${sumCredits(plan, S.courseMap)} 學分</span></div>
+          ${timetable(planItems(plan, p.semester), unavailable, 28)}
+          <div class="credit-sum">本學期預計 <b>${sumCredits(plan, S.courseMap)}</b> 學分</div>
+          ${confirmed
+            ? `<p class="small ok">已確定 ${esc(p.semester)} 學期課程。加退選時可以回到選課模式調整。</p><button class="btn secondary block" data-action="back-to-select">回到選課模式（加退選）</button>`
+            : `<div class="row"><button class="btn grow" data-action="confirm-plan">確定本學期課程</button><a class="btn outline grow" href="#/ai">請 AI 幫我排</a></div>`}
+        </div>
+        ${unavailableCard()}
+      </div>
+    </div>`;
+}
+
+export function unavailableCard() {
+  const unavailable = S.user.unavailable || [];
+  return `<div class="card">
+    <h2>不能上課的時段</h2>
+    <p class="small muted" style="margin-top:-6px">社團、球隊、打工……排課時會自動避開。</p>
+    ${unavailable.length ? `<ul class="list" style="margin-bottom:12px">${unavailable.map((u, i) => `<li class="list-item"><div class="grow"><b>${esc(u.label)}</b><div class="small muted">${slotText(u)}</div></div><button class="btn ghost small" data-action="del-unavail" data-i="${i}">刪除</button></li>`).join('')}</ul>` : ''}
+    <form data-form="unavail">
+      <div class="row">
+        <div class="field"><label for="u-day">星期</label><select id="u-day" name="day" class="input">${[1, 2, 3, 4, 5].map(d => `<option value="${d}">${DAY_LABEL[d]}</option>`).join('')}</select></div>
+        <div class="field"><label for="u-start">開始</label><input id="u-start" name="start" type="time" class="input" value="18:00" required></div>
+        <div class="field"><label for="u-end">結束</label><input id="u-end" name="end" type="time" class="input" value="21:00" required></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div class="field"><label for="u-label">名稱</label><input id="u-label" name="label" class="input" placeholder="例如：球隊練習" maxlength="20"></div>
+        <button class="btn secondary" style="align-self:flex-end">新增</button>
+      </div>
+    </form>
+  </div>`;
+}
+
+// 加入或移出課表（選課助手、課程詳情、AI 組合共用）
+export async function togglePlan(id, { silentAdd = false } = {}) {
+  const p = S.user;
+  const plan = [...(p.plan || [])];
+  const c = S.courseMap[id];
+  if (plan.includes(id)) {
+    await saveUser({ plan: plan.filter(x => x !== id) });
+    toast(`已移出 ${c.name}`);
+    return true;
+  }
+  if ((p.completed || []).includes(id)) { toast(`${c.name} 已經修過了`); return false; }
+  const offerings = offeringsOf(p.semester);
+  if (!offeringOf(offerings, id)) { toast(`${c.name} 本學期沒有開課`); return false; }
+  const cf = conflictsFor(id, plan, offerings, p.unavailable || []);
+  if (cf.courses.length) { toast(`與 ${cf.courses.map(courseName).join('、')} 衝堂，無法加入`); return false; }
+  if (cf.blocked.length) { toast(`撞到「${cf.blocked[0].label}」，無法加入`); return false; }
+  await saveUser({ plan: [...plan, id] });
+  const eq = equivalentHits(c, [...(p.completed || []), ...plan]);
+  if (!silentAdd) toast(eq.length ? `已加入 ${c.name}，但與 ${courseName(eq[0])} 可互相抵用，只能採計一門` : `已加入 ${c.name}`);
+  return true;
+}
+
+export const actions = {
+  'sel-type'(el) { F().type = el.dataset.v; core.render(); },
+  'sel-mine'() { F().mine = !F().mine; core.render(); },
+  'sel-clear'() { F().q = ''; core.render(); },
+  'sel-reset'() { S.ui.selFilter = null; core.render(); },
+  async 'toggle-plan'(el) { await togglePlan(el.dataset.id); core.render(); },
+  async 'confirm-plan'() {
+    const plan = S.user.plan || [];
+    if (!plan.length) { toast('還沒有加入任何課程喔'); return; }
+    if (!confirm(`確定 ${S.user.semester} 學期要修這 ${plan.length} 門課（${sumCredits(plan, S.courseMap)} 學分）嗎？加退選時仍可回來修改。`)) return;
+    await saveUser({ mode: 'semester' });
+    toast('已確定課程，進入學期中模式');
+    core.go('home');
+  },
+  async 'back-to-select'() {
+    await saveUser({ mode: 'select' });
+    toast('已回到選課模式，改完記得再按一次確定');
+    core.go('select');
+  },
+  async 'del-unavail'(el) {
+    const list = [...(S.user.unavailable || [])];
+    list.splice(Number(el.dataset.i), 1);
+    await saveUser({ unavailable: list });
+    core.render();
+  }
+};
+
+export const forms = {
+  async unavail(fd) {
+    const start = fd.get('start'), end = fd.get('end');
+    if (toMin(end) <= toMin(start)) { toast('結束時間要晚於開始時間'); return; }
+    const item = { day: Number(fd.get('day')), start, end, label: fd.get('label').trim() || '不可上課' };
+    const offerings = offeringsOf(S.user.semester);
+    const clash = (S.user.plan || []).filter(id => conflictsFor(id, [], offerings, [item]).blocked.length);
+    await saveUser({ unavailable: [...(S.user.unavailable || []), item] });
+    toast(clash.length ? `已新增。注意：已排的 ${clash.map(courseName).join('、')} 撞到這個時段` : '已新增不能上課的時段');
+    core.render();
+  }
+};

@@ -1,0 +1,162 @@
+// 主程式：路由、版面外框、事件分派
+import { auth, db } from './services/index.js';
+import { S, loadUser, loadData, isAdmin } from './state.js';
+import { esc, toast, openModal, closeModal, modalHead, icon } from './ui.js';
+import { core } from './core.js';
+import * as gate from './views/gate.js';
+import * as home from './views/home.js';
+import * as select from './views/select.js';
+import * as course from './views/course.js';
+import * as aiView from './views/ai.js';
+import * as timetable from './views/timetable.js';
+import * as progress from './views/progress.js';
+import * as exams from './views/exams.js';
+import * as me from './views/me.js';
+import * as admin from './views/admin.js';
+
+const PAGES = { home, select, ai: aiView, timetable, exams, progress, me, admin };
+const NAV = [['home', '首頁'], ['select', '選課助手'], ['ai', 'AI 選課'], ['timetable', '我的課表'], ['exams', '考古題庫'], ['progress', '學分進度'], ['me', '我的']];
+const BOTTOM = [['home', '首頁'], ['select', '選課'], ['timetable', '課表'], ['exams', '考古'], ['me', '我的']];
+const app = document.getElementById('app');
+
+function parseHash() {
+  const raw = location.hash.replace(/^#\/?/, '');
+  const [path, query] = raw.split('?');
+  return { path: path || 'home', params: new URLSearchParams(query || '') };
+}
+
+let renderSeq = 0;
+async function render() {
+  const seq = ++renderSeq;
+  if (!S.account) { app.innerHTML = gate.login(); return; }
+  if (!S.user || S.user.status === 'rejected') { app.innerHTML = gate.apply(); return; }
+  if (S.user.status === 'pending') { app.innerHTML = gate.waiting(); return; }
+  if (!S.catalog) await loadData();
+  if (!S.user.onboarded) { app.innerHTML = gate.onboard(); return; }
+
+  let { path, params } = parseHash();
+  if (!PAGES[path]) path = 'home';
+  const page = PAGES[path];
+  let content;
+  if (path === 'admin' && !isAdmin()) content = `<div class="card">${'<div class="empty"><p>這一頁只有管理員可以查看。</p><a class="btn secondary small" href="#/home">回首頁</a></div>'}</div>`;
+  else {
+    try {
+      if (path === 'exams') exams.setParams(params);
+      if (page.preload) await page.preload(params);
+      if (seq !== renderSeq) return;
+      content = page.render();
+    } catch (e) { console.error(e); content = `<div class="card"><div class="empty"><p>這一頁載入失敗：${esc(e.message)}</p><button class="btn secondary small" data-action="retry">再試一次</button></div></div>`; }
+  }
+  if (seq !== renderSeq) return;
+  const y = window.scrollY;
+  app.innerHTML = shell(path, content);
+  window.scrollTo(0, core.keepScroll ? y : 0);
+  core.keepScroll = true;
+}
+core.render = render;
+window.addEventListener('hashchange', () => { core.keepScroll = false; render(); });
+
+function shell(active, content) {
+  const u = S.user;
+  const pill = u.mode === 'semester'
+    ? `<span class="status-pill semester">${esc(u.semester)} 學期中</span>`
+    : `<span class="status-pill">${esc(u.semester)} 選課中</span>`;
+  const nav = isAdmin() ? [...NAV, ['admin', '管理後台']] : NAV;
+  return `<div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#/home"><div class="brand-logo"><span></span><span></span><span></span><span></span></div>中央地科順起來</a>
+      <nav aria-label="主選單">${nav.map(([k, l]) => `<a class="nav-item ${k === active ? 'active' : ''}" href="#/${k}" ${k === active ? 'aria-current="page"' : ''}>${icon(k)}${l}</a>`).join('')}</nav>
+      <div class="sidebar-foot">${auth.isMock ? '前端版本・使用模擬資料與模擬服務' : ''}</div>
+    </aside>
+    <main class="main">
+      <div class="topbar">
+        <form class="search" data-form="search" role="search"><input name="q" placeholder="搜尋課程或考古題" aria-label="搜尋課程或考古題"></form>
+        ${pill}
+        <a class="me-chip" href="#/me" title="我的"><span class="avatar">${esc((u.name || '同').slice(0, 1))}</span><span class="hide-sm">${esc(u.name)}</span></a>
+      </div>
+      ${content}
+    </main>
+    <nav class="bottom-nav" aria-label="主選單">${BOTTOM.map(([k, l]) => `<a class="${k === active ? 'active' : ''}" href="#/${k}">${icon(k)}${l}</a>`).join('')}</nav>
+    <button class="fab" data-action="report">💬 回報問題</button>
+  </div>`;
+}
+
+// ---------- F16 回報問題 ----------
+function reportModal() {
+  openModal(`${modalHead('回報問題')}
+    <form data-form="report">
+      <fieldset class="field"><legend>類型</legend>
+        <div class="chips">${['資料錯誤', '不當內容', '系統問題'].map((t, i) => `<label class="chip"><input type="radio" name="type" value="${t}" ${i === 0 ? 'checked' : ''}> ${t}</label>`).join('')}</div>
+      </fieldset>
+      <div class="field"><label for="r-text">說明</label><textarea id="r-text" name="text" class="input" rows="4" maxlength="500" required placeholder="例如：地震學的上課時間應該是週二 10:00"></textarea></div>
+      <p class="small muted">會一併附上你目前所在的頁面。回報內容只有你和管理員看得到，處理狀態可以在「我的」查看。</p>
+      <button class="btn block">送出</button>
+    </form>`);
+}
+
+// ---------- 事件分派 ----------
+const actions = Object.assign({}, gate.actions, home.actions, select.actions, course.actions, aiView.actions, timetable.actions, exams.actions, me.actions, admin.actions, {
+  report: reportModal,
+  'close-modal': closeModal,
+  backdrop(el, e) { if (e.target === el) closeModal(); },
+  retry: () => render()
+});
+const forms = Object.assign({}, gate.forms, select.forms, course.forms, aiView.forms, timetable.forms, exams.forms, me.forms, admin.forms, {
+  search(fd) {
+    const q = fd.get('q').trim();
+    if (parseHash().path === 'exams') { exams.search(q); render(); return; }
+    S.ui.selFilter = { ...(S.ui.selFilter || { type: 'all', mine: false }), q };
+    core.go('select');
+  },
+  async report(fd) {
+    await db.addReport(S.account.uid, { type: fd.get('type'), text: fd.get('text').trim(), page: parseHash().path });
+    closeModal();
+    toast('已送出，管理員會盡快處理，謝謝你');
+    if (parseHash().path === 'me') render();
+  }
+});
+
+document.addEventListener('click', async e => {
+  const el = e.target.closest('[data-action]');
+  if (!el || !actions[el.dataset.action]) return;
+  if (el.tagName === 'BUTTON') e.preventDefault();
+  try { await actions[el.dataset.action](el, e); }
+  catch (err) { console.error(err); toast(err.message || '發生錯誤，請再試一次'); }
+});
+
+document.addEventListener('submit', async e => {
+  const form = e.target.closest('form[data-form]');
+  if (!form || !forms[form.dataset.form]) return;
+  e.preventDefault();
+  const btn = form.querySelector('button:not([type=button])');
+  if (btn) btn.disabled = true;
+  try { await forms[form.dataset.form](new FormData(form), form); }
+  catch (err) { console.error(err); toast(err.message || '儲存失敗，請再試一次'); }
+  finally { if (btn && document.contains(btn)) btn.disabled = false; }
+});
+
+document.addEventListener('change', async e => {
+  const el = e.target;
+  try {
+    if (el.dataset.ob !== undefined) gate.change.ob(el);
+    else if (el.dataset.aiAdd !== undefined) await aiView.change['ai-add'](el);
+    else if (el.dataset.uploadFiles !== undefined) exams.change['upload-files'](el);
+    else if (el.dataset.exTeacher !== undefined) exams.change['ex-teacher'](el);
+    else if (el.dataset.adRole !== undefined) await admin.change['ad-role'](el);
+    else if (el.dataset.adSem !== undefined) admin.change['ad-sem'](el);
+    else if (el.name === 'interests' && el.closest('.chip')) me.change.interests(el);
+  } catch (err) { console.error(err); toast(err.message); }
+});
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+// ---------- 啟動 ----------
+auth.init(async account => {
+  S.account = account;
+  S.user = null; S.catalog = null; S.ui = {};
+  if (!account) { render(); return; }
+  app.innerHTML = '<div class="boot">載入你的資料…</div>';
+  try { await loadUser(); }
+  catch (e) { console.error(e); toast('讀取資料失敗'); }
+  render();
+});

@@ -3,80 +3,54 @@
 整合中央大學地球科學學系選課、修課與考古題的網頁 APP（設計思考與行動APP程式設計應用 Project B）。
 
 - 線上版（開啟 GitHub Pages 後）：https://aa0958568559-bot.github.io/finall/
-- 技術：HTML／CSS／JavaScript（不需要建置工具）、GitHub Pages、Firebase Authentication（Google 登入）、Cloud Firestore
+- 開發依據：最終系統規格書（docs/）
 
-## 初版 v0.1（12/04）完成的功能
+## 目前階段：前端開發（12/04）
 
-- Google 登入、登出（未設定 Firebase 時自動進入「示範模式」，資料存在瀏覽器）
-- 新手設定三步驟：入學年度與年級、目標學程、已修課程
-- 選課助手：課程篩選與搜尋、「可同時滿足幾個學程」、衝堂檢查、不能上課的時段（社團、球隊）、互相抵用提醒、預覽課表
-- 「確定本學期課程」按鈕：切換到學期中模式，加退選時可以回到選課模式
-- 首頁儀表板：依模式切換，學期中顯示今天的課、未來 7 天的考試與作業、學分進度
-- 我的課表：週課表、新增與刪除考試或作業、匯出 .ics 到手機行事曆／Google 日曆
-- 學分進度：畢業學分、必修／選修／通識、各學程進度與建議下一門課
-- 回報問題按鈕（每頁右下角）
-- Firestore 安全規則（`firestore.rules`）
+依最終系統規格書完成所有頁面、操作流程與前端功能。**本階段不串接 Firebase 與外部 AI API**，登入、資料庫與 AI 都使用「模擬服務」與「模擬資料」，資料存在瀏覽器裡（localStorage 與 IndexedDB）。
 
-預計 12/11 版本：Gemini AI 選課建議、考古題庫與臨時抱佛腳、課程評價、LINE 提醒、貢獻排行榜、管理後台。
+### 模擬帳號
 
-> ⚠ `js/data.js` 裡的課程、教授、時間與學程內容都是示範資料，正式使用前要依系網公告替換。
+按「使用 Google 帳號登入」會出現模擬帳號清單，可以切換不同角色測試：
 
-## 檔案結構
+- **樓宇浩**、**系學會**：管理員（有管理後台）
+- **林同學**：已核可的學生，目前在學期中模式，有課表、考試事件與回報紀錄
+- **陳學姊**：貢獻者，上傳過考古題與重點
+- **王同學**：已送出申請、等待核可
+- **張新生**：第一次登入，從申請流程開始
+
+在「我的」頁面可以「重設模擬資料」，回到初始狀態。
+
+### 已完成的功能（對應規格書 F01～F17）
+
+- F01～F03：Google 登入（模擬）、註冊申請、管理員核可、三步驟新手設定
+- F04～F08：選課助手（衝堂、不能上課的時段、互相抵用、可滿足學程數）、課程詳情、AI 選課建議（模擬 AI，可用對話調整）、確定課程與模式切換
+- F09～F11：個人課表與考試作業事件、首頁站內提醒、匯出 .ics 到手機行事曆、學分與學程進度
+- F12～F15：考古題庫（依學年度分組、多檔上傳、AI 自動判斷分類、圖片壓縮、PDF 逐頁轉圖、分享範圍、審核、不重複使用人數）、學長姐重點、臨時抱佛腳（必考清單、速記卡、快問快答）、課程評價、學期結束回饋邀請
+- F16～F17：回報問題、管理後台（註冊核可、內容審核、官方資料維護、回報處理、角色管理與管理員傳承）
+
+功能測試：依規格書第 8 節驗收條件，以瀏覽器自動化在電腦（1366px）與手機（390px）寬度測試 57 項，全部通過。
+
+> ⚠ 課程、教授、時段、學程、考古題與評價都是示範資料，正式上線前由管理員依系網公告建立。
+> PDF 轉圖片使用 pdf.js（從 CDN 載入），需要網路連線。
+
+## 程式分層
 
 ```
-index.html            入口頁面
-css/style.css         樣式（溫暖明亮配色）
-js/app.js             畫面、路由與互動
-js/store.js           資料存取（Firebase 或示範模式）
-js/logic.js           衝堂、抵用、學分計算、行事曆匯出
-js/data.js            課程、學程、畢業門檻（示範資料）
-js/firebase-config.js Firebase 設定（要自己貼上）
-firestore.rules       Firestore 安全規則
-docs/                 W12 專案規劃文件
+index.html
+css/style.css              樣式（溫暖明亮配色、響應式）
+js/main.js                 路由、版面外框、事件分派
+js/core.js                 頁面導覽共用函式
+js/state.js                全域狀態與衍生資料
+js/ui.js                   共用畫面元件（課表、進度條、彈窗、提示）
+js/views/                  畫面層：每個頁面一個檔案
+js/logic/                  邏輯層：衝堂、抵用、學分、分享範圍、行事曆匯出、檔案處理（純計算）
+js/services/index.js       服務層入口：畫面層只從這裡取用登入、資料、AI
+js/services/mock/          模擬服務與模擬資料
+docs/                      需求定義書、規劃書、提示詞、最終系統規格書
 ```
 
-## 設定步驟
-
-### 1. 開啟 GitHub Pages
-
-1. 到 repo 的 **Settings → Pages**。
-2. Source 選 **Deploy from a branch**，Branch 選 **main**、資料夾選 **/ (root)**，按 Save。
-3. 等 1～2 分鐘，網站會出現在 `https://aa0958568559-bot.github.io/finall/`。此時是示範模式，已經可以操作。
-
-### 2. 建立 Firebase 專案
-
-1. 到 https://console.firebase.google.com 用學校或個人 Google 帳號登入，按「新增專案」。
-2. 專案建立後，在「專案總覽」按網頁圖示 `</>` 新增網頁應用程式，名稱隨意。
-3. 畫面會顯示一段 `firebaseConfig = { ... }`，複製起來。
-4. 打開 `js/firebase-config.js`，把 `export const firebaseConfig = null;` 換成剛剛複製的內容，例如：
-   ```js
-   export const firebaseConfig = {
-     apiKey: "AIza...",
-     authDomain: "xxx.firebaseapp.com",
-     projectId: "xxx",
-     storageBucket: "xxx.appspot.com",
-     messagingSenderId: "123",
-     appId: "1:123:web:abc"
-   };
-   ```
-
-### 3. 開啟 Google 登入
-
-1. Firebase 主控台左側 **Authentication → 開始使用 → Sign-in method**，啟用 **Google**。
-2. 到 **Authentication → 設定 → 已授權的網域**，新增 `aa0958568559-bot.github.io`。
-
-### 4. 建立 Firestore 資料庫
-
-1. 左側 **Firestore Database → 建立資料庫**，地區可選 `asia-east1`（台灣）。
-2. 建立後到 **規則** 分頁，把本 repo 的 `firestore.rules` 內容整段貼上，按「發布」。
-
-### 5. 測試
-
-重新整理網站，登入按鈕會變成「使用 Google 帳號登入」。登入並完成新手設定後，到 Firebase 的 Firestore 頁面應該會看到 `users` 集合出現你的資料。
-
-### 指派管理員（之後版本使用）
-
-在 Firestore 的 `users/{你的 uid}` 文件手動新增欄位 `role`，值填 `admin`。一般使用者無法自己修改這個欄位。
+12/11 串接時，在 `js/services/` 新增 Firebase 版的 `auth`、`db`、`ai`（函式名稱與模擬版相同），再修改 `js/services/index.js` 的匯入即可，畫面層與邏輯層不需要改。
 
 ## 在自己電腦上測試
 
@@ -86,10 +60,8 @@ docs/                 W12 專案規劃文件
 python -m http.server 8000
 ```
 
-再打開 http://localhost:8000 。用本機測 Google 登入時，`localhost` 預設已在 Firebase 的授權網域內。
+再打開 http://localhost:8000 。
 
-## W12 專案規劃文件（docs/）
+## 開啟 GitHub Pages
 
-- 系統開發需求定義書（.docx／.md）
-- 系統規劃書（產品需求文件，.docx）
-- 系統模擬 UI 圖提示詞（.docx／.md）
+到 repo 的 **Settings → Pages**，Source 選 **Deploy from a branch**，Branch 選 **main**、資料夾選 **/ (root)**，按 Save。
