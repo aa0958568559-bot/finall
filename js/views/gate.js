@@ -100,9 +100,12 @@ export function onboard() {
 
 export const actions = {
   'login-open': accountPicker,
+  // 切換帳號：直接開啟帳號選擇（Firebase 版會用 Google 的「選擇帳戶」視窗），選了新帳號就取代目前登入
+  'switch-account'() { accountPicker(); },
   async 'login-as'(el) {
     const a = auth.accounts().find(x => x.uid === el.dataset.uid);
     closeModal();
+    history.replaceState(null, '', location.pathname + location.search); // 換帳號後從首頁開始
     await auth.signIn(a);
   },
   async logout() { S.ui = {}; await auth.signOut(); location.hash = ''; },

@@ -241,7 +241,15 @@ p .linklike, .small .linklike { color: var(--primary-dark); }
 .list-item.past { opacity: .6; }
 .reply { background: var(--green-soft); border-radius: 8px; padding: 6px 10px; }
 .brand { text-decoration: none; color: var(--text); }
-.me-chip { display: flex; align-items: center; gap: 8px; margin-left: auto; text-decoration: none; color: var(--text); font-weight: 500; }
+.user-menu { position: relative; margin-left: auto; }
+.me-chip { display: flex; align-items: center; gap: 8px; text-decoration: none; color: var(--text); font-weight: 500; font: inherit; background: none; border: none; padding: 4px 8px 4px 4px; border-radius: 99px; cursor: pointer; }
+.me-chip:hover, .me-chip[aria-expanded="true"] { background: var(--sand-soft); }
+.me-chip .caret { font-size: .75rem; color: var(--muted); }
+.menu-pop { position: absolute; right: 0; top: calc(100% + 6px); min-width: 200px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 6px; z-index: 50; }
+.menu-pop[hidden] { display: none; }
+.menu-who { display: flex; flex-direction: column; padding: 8px 10px 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.menu-item { display: block; width: 100%; text-align: left; padding: 9px 10px; border: none; background: none; border-radius: 10px; color: var(--text); text-decoration: none; font: inherit; cursor: pointer; }
+.menu-item:hover, .menu-item:focus-visible { background: var(--sand-soft); }
 .me-chip .avatar { margin-left: 0; }
 .rating { color: var(--primary-dark); font-weight: 700; font-size: .9rem; white-space: nowrap; }
 .stars-inline { color: var(--primary); letter-spacing: 1px; }

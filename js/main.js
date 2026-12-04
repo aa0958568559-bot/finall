@@ -72,7 +72,15 @@ function shell(active, content) {
       <div class="topbar">
         <form class="search" data-form="search" role="search"><input name="q" placeholder="搜尋課程或考古題" aria-label="搜尋課程或考古題"></form>
         ${pill}
-        <a class="me-chip" href="#/me" title="我的"><span class="avatar">${esc((u.name || '同').slice(0, 1))}</span><span class="hide-sm">${esc(u.name)}</span></a>
+        <div class="user-menu">
+          <button type="button" class="me-chip" data-action="user-menu" aria-haspopup="menu" aria-expanded="false" title="帳號選單"><span class="avatar">${esc((u.name || '同').slice(0, 1))}</span><span class="hide-sm">${esc(u.name)}</span><span class="caret" aria-hidden="true">▾</span></button>
+          <div class="menu-pop" role="menu" hidden>
+            <div class="menu-who"><b>${esc(u.name)}</b><span class="small muted">${esc(S.account.email || '')}</span></div>
+            <a class="menu-item" role="menuitem" href="#/me">我的資料</a>
+            <button type="button" class="menu-item" role="menuitem" data-action="switch-account">切換帳號</button>
+            <button type="button" class="menu-item" role="menuitem" data-action="logout">登出</button>
+          </div>
+        </div>
       </div>
       ${content}
     </main>
@@ -97,6 +105,7 @@ function reportModal() {
 // ---------- 事件分派 ----------
 const actions = Object.assign({}, gate.actions, home.actions, select.actions, course.actions, aiView.actions, timetable.actions, exams.actions, me.actions, admin.actions, {
   report: reportModal,
+  'user-menu'(el) { toggleUserMenu(el.closest('.user-menu')); },
   'close-modal': closeModal,
   backdrop(el, e) { if (e.target === el) closeModal(); },
   retry: () => render()
@@ -116,7 +125,19 @@ const forms = Object.assign({}, gate.forms, select.forms, course.forms, aiView.f
   }
 });
 
+// ---------- 右上角帳號選單 ----------
+function toggleUserMenu(box, open) {
+  if (!box) return;
+  const pop = box.querySelector('.menu-pop');
+  const btn = box.querySelector('.me-chip');
+  const show = open ?? pop.hidden;
+  pop.hidden = !show;
+  btn.setAttribute('aria-expanded', String(show));
+}
+const closeUserMenus = () => document.querySelectorAll('.user-menu').forEach(b => toggleUserMenu(b, false));
+
 document.addEventListener('click', async e => {
+  if (!e.target.closest('.user-menu') || e.target.closest('.menu-item')) closeUserMenus();
   const el = e.target.closest('[data-action]');
   if (!el || !actions[el.dataset.action]) return;
   if (el.tagName === 'BUTTON') e.preventDefault();
@@ -148,7 +169,7 @@ document.addEventListener('change', async e => {
   } catch (err) { console.error(err); toast(err.message); }
 });
 
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); closeUserMenus(); } });
 
 // ---------- 啟動 ----------
 auth.init(async account => {
