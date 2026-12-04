@@ -3,7 +3,7 @@
 整合中央大學地球科學學系選課、修課與考古題的網頁 APP（設計思考與行動APP程式設計應用 Project B）。
 
 - 線上版（開啟 GitHub Pages 後）：https://aa0958568559-bot.github.io/finall/
-- 開發依據：最終系統規格書（docs/）
+- 開發依據：最終系統規格書（線上文件）
 
 ## 目前階段：前端開發（12/04）
 
@@ -47,7 +47,7 @@ js/views/                  畫面層：每個頁面一個檔案
 js/logic/                  邏輯層：衝堂、抵用、學分、分享範圍、行事曆匯出、檔案處理（純計算）
 js/services/index.js       服務層入口：畫面層只從這裡取用登入、資料、AI
 js/services/mock/          模擬服務與模擬資料
-docs/                      需求定義書、規劃書、提示詞、最終系統規格書
+docs/                      需求定義書、規劃書、UI 提示詞
 ```
 
 12/11 串接時，在 `js/services/` 新增 Firebase 版的 `auth`、`db`、`ai`（函式名稱與模擬版相同），再修改 `js/services/index.js` 的匯入即可，畫面層與邏輯層不需要改。
