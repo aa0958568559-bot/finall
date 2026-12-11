@@ -12,11 +12,12 @@ import * as timetable from './views/timetable.js';
 import * as progress from './views/progress.js';
 import * as exams from './views/exams.js';
 import * as me from './views/me.js';
+import * as guide from './views/guide.js';
 import * as admin from './views/admin.js';
 
-const PAGES = { home, select, ai: aiView, timetable, exams, progress, me, admin };
-const NAV = [['home', '首頁'], ['select', '選課助手'], ['ai', 'AI 選課'], ['timetable', '我的課表'], ['exams', '考古題庫'], ['progress', '學分進度'], ['me', '我的']];
-const BOTTOM = [['home', '首頁'], ['select', '選課'], ['timetable', '課表'], ['exams', '考古'], ['me', '我的']];
+const PAGES = { home, select, ai: aiView, timetable, exams, progress, me, guide, admin };
+const NAV = [['home', '首頁'], ['select', '選課助手'], ['ai', 'AI 選課'], ['timetable', '我的課表'], ['exams', '考古題庫'], ['progress', '學分進度'], ['me', '我的'], ['guide', '使用說明']];
+const BOTTOM = [['home', '首頁'], ['select', '選課'], ['timetable', '課表'], ['exams', '考古'], ['me', '我的'], ['guide', '說明']];
 const app = document.getElementById('app');
 
 function parseHash() {
