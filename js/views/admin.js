@@ -5,6 +5,7 @@ import { esc, toast, openModal, closeModal, modalHead, empty } from '../ui.js';
 import { TYPE_LABEL, EXAM_TYPES, slotsText, semYear } from '../logic/schedule.js';
 import { shareText, ROLE_LABEL, REPORT_STATUS } from '../logic/share.js';
 import { core } from '../core.js';
+import { readZip } from '../logic/zip.js';
 
 const TABS = [['overview', '總覽'], ['apply', '註冊申請'], ['content', '內容審核'], ['data', '官方資料'], ['reports', '問題回報'], ['users', '使用者管理']];
 const A = () => S.ui.admin || (S.ui.admin = { tab: 'overview', sem: selectSemester() });
@@ -31,8 +32,9 @@ function overview() {
   const tile = (n, l, tab) => `<a class="card stat" href="#/admin?tab=${tab}"><b>${n}</b><span>${l}</span></a>`;
   const canImport = !!db.adminImportOfficial;
   const seed = !canImport ? '' : !o.catalogEmpty ? `<div class="card" style="margin-bottom:20px"><div class="row between"><div><h2>應修科目表與領域專長</h2><p class="small muted">已匯入。科目表或領域專長模組有更新時，可以重新匯入（會覆蓋同名課程與學程，不影響考古題、評價與使用者資料）。</p></div><button class="btn secondary" data-action="ad-official">重新匯入</button></div></div>` : `<div class="card hero" style="margin-bottom:20px"><h2>還沒有官方資料</h2><p>匯入地科系 111～115 學年度入學適用的應修科目表：課程、學分、必選修類別、核心選修領域、各入學年度畢業門檻與學程。各學期上課時段學校尚未公告，會先放示範時段（教授標示「待公告」），之後到「官方資料」修改。</p><button class="btn" data-action="ad-official">匯入應修科目表</button></div>`;
-  const batch = canImport ? `<div class="card" style="margin-bottom:20px"><h2>批次匯入考古題</h2><p class="small muted">選擇整理好的資料夾裡「全部」檔案（manifest.json 與所有圖片，可用 Ctrl＋A 全選）。匯入的考古題會直接公開給所有已核可的同學；同一份重複匯入會覆蓋，不會重複。</p>
-      <label class="btn secondary">選擇檔案<input type="file" multiple accept=".json,.jpg,.jpeg,image/jpeg,application/json" data-ad-batch hidden></label>
+  const batch = db.adminImportExams ? `<div class="card" style="margin-bottom:20px"><h2>批次匯入考古題、作業與筆記</h2><p class="small muted">直接選 Claude 打包好的 <b>zip 檔</b>（可以一次選好幾個，不用解壓縮）；也可以選整個資料夾。不認得的課程會自動新增、已經匯入過的會自動跳過，中途斷掉再選一次就會接著做。匯入的內容會直接公開給所有已核可的同學。</p>
+      <div class="row"><label class="btn">選擇 zip 檔<input type="file" multiple accept=".zip,application/zip" data-ad-batch hidden></label>
+      <label class="btn secondary">選擇資料夾<input type="file" webkitdirectory multiple data-ad-batch hidden></label></div>
       <p class="small" id="batch-progress" aria-live="polite"></p></div>` : '';
   return `${seed}${batch}<div class="grid grid-4">${tile(o.pendingUsers, '待核可申請', 'apply')}${tile(o.pendingContent, '待審核內容', 'content')}${tile(o.openReports, '待處理回報', 'reports')}${tile(o.admins + ' 位', '管理員', 'users')}</div>
     <p class="small muted" style="margin-top:16px">系統隨時至少保留 2 位管理員。畢業前記得到「使用者管理」指派或移交管理員。</p>`;
@@ -255,36 +257,50 @@ export const change = {
     await reload();
   },
   'ad-sem'(el) { A().sem = el.value; core.render(); },
-  // 批次匯入考古題：讀 manifest.json，再依序把每頁圖片寫進資料庫
+  // 批次匯入：zip／資料夾／散檔都可以；可同時含好幾批的 manifest.json
   async 'ad-batch'(el) {
     const files = [...el.files];
+    el.value = '';
     const out = document.getElementById('batch-progress');
     const say = t => { if (out) out.textContent = t; };
-    const mf = files.find(f => f.name === 'manifest.json');
-    if (!mf) { toast('沒有找到 manifest.json，請選擇資料夾裡的全部檔案'); return; }
-    const manifest = JSON.parse(await mf.text());
-    const byName = Object.fromEntries(files.map(f => [f.name, f]));
-    const missing = manifest.exams.flatMap(m => m.pages).filter(n => !byName[n]);
-    if (missing.length) { toast(`少了 ${missing.length} 張圖片（例如 ${missing[0]}），請全選資料夾裡的檔案`); return; }
-    let unknown = [...new Set(manifest.exams.map(m => m.courseId))].filter(id => !S.courseMap[id]);
-    if (unknown.length && db.adminImportOfficial) {
-      // 資料庫裡的應修科目表是舊版：先自動更新（只覆蓋課程、學程、畢業門檻）
-      say('課程資料是舊版，先更新應修科目表…');
-      await db.adminImportOfficial(uid());
-      await refresh.catalog();
-      unknown = unknown.filter(id => !S.courseMap[id]);
-    }
-    if (unknown.length) { toast(`課程資料裡沒有：${unknown.join('、')}，請先到「官方資料」新增這些課程`); say(''); return; }
-    if (!confirm(`要匯入 ${manifest.exams.length} 份考古題（共 ${manifest.exams.reduce((s, m) => s + m.pages.length, 0)} 頁）嗎？匯入後會直接公開給所有已核可的同學。`)) return;
-    el.disabled = true;
-    const readPage = name => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(byName[name]); });
-    say('匯入中…');
+    if (!files.length) return;
+    const pages = {}; const manifests = [];
     try {
-      const n = await db.adminImportExams(uid(), manifest, readPage, (d, t) => say(`匯入中… ${d} / ${t} 份`));
+      say('讀取檔案中…');
+      for (const f of files) {
+        if (/\.zip$/i.test(f.name)) {
+          for (const entry of await readZip(f)) {
+            const base = entry.name.split('/').pop();
+            if (base === 'manifest.json') manifests.push(JSON.parse(await entry.text()));
+            else if (/\.jpe?g$/i.test(base)) pages[base] = () => entry.blob();
+          }
+        } else if (f.name === 'manifest.json') manifests.push(JSON.parse(await f.text()));
+        else if (/\.jpe?g$/i.test(f.name)) pages[f.name] = () => Promise.resolve(f);
+      }
+    } catch (e) { say('檔案讀不開：' + e.message); return; }
+    if (!manifests.length) { say('這些檔案裡沒有 manifest.json。請選 Claude 打包的 zip（第 1 個 zip 裡有清單），或選整個資料夾。'); return; }
+    // 同一批分成好幾個 zip 時，清單只在其中一個；全部合併
+    const exams = []; const courses = {};
+    manifests.forEach(m => { (m.exams || []).forEach(e => exams.push(e)); (m.courses || []).forEach(c => { courses[c.id] = c; }); });
+    const ready = exams.filter(e => e.pages.every(n => pages[n]));
+    const lacking = exams.length - ready.length;
+    if (!ready.length) { say(`清單有 ${exams.length} 份，但對應的圖片都還沒選到。請把同一批的 zip 全部一起選。`); return; }
+    el.disabled = true;
+    try {
+      // 課程資料：缺的先用新版應修科目表補，再用清單附的課程資料補，最後才用課號當名稱
+      let unknown = [...new Set(ready.map(e => e.courseId))].filter(id => !S.courseMap[id]);
+      if (unknown.length && db.adminImportOfficial) { say('更新課程資料…'); await db.adminImportOfficial(uid()); await refresh.catalog(); unknown = unknown.filter(id => !S.courseMap[id]); }
+      if (unknown.length && db.adminUpsertCourses) {
+        await db.adminUpsertCourses(uid(), unknown.map(id => courses[id] || { id, name: id, code: '', credits: 0, creditsUnknown: true, type: 'elective', category: '其他課程', grade: '', terms: [1, 2], coreGroup: '', tags: [], equivalents: [], prereq: '', order: 999 }));
+        await refresh.catalog();
+      }
+      const toDataURL = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+      const readPage = async name => toDataURL(await pages[name]());
+      const r = await db.adminImportExams(uid(), { exams: ready }, readPage, (d, t, st) => say(`匯入中… ${d} / ${t} 份（新匯入 ${st.added}、已存在跳過 ${st.skipped}${st.failed.length ? '、失敗 ' + st.failed.length : ''}）`));
       await refresh.exams();
-      toast(`已匯入 ${n} 份考古題`);
-      say(`完成：已匯入 ${n} 份考古題`);
-    } catch (e) { say('匯入中斷：' + e.message + '（可以再選一次，已匯入的會覆蓋不會重複）'); }
+      const msg = `完成：新匯入 ${r.added} 份、已存在跳過 ${r.skipped} 份` + (r.failed.length ? `、失敗 ${r.failed.length} 份（再選一次同樣的檔案就會重試）` : '') + (lacking ? `；另有 ${lacking} 份缺圖片沒匯入，請把同一批的 zip 全部選上` : '');
+      say(msg); toast(msg);
+    } catch (e) { say('匯入中斷：' + e.message + '（再選一次同樣的檔案，會從斷掉的地方接著做）'); }
     el.disabled = false;
   }
 };

@@ -273,3 +273,27 @@ export async function adminSaveGraduation(u, year, rule) {
   DB.graduation[year] = rule;
   persist();
 }
+
+// ---------- 批次匯入（示範模式：圖片存在瀏覽器 IndexedDB） ----------
+export async function adminUpsertCourses(u, courses) {
+  load(); mustAdmin(u);
+  courses.forEach(c => { const i = DB.courses.findIndex(x => x.id === c.id); if (i >= 0) DB.courses[i] = { ...DB.courses[i], ...c }; else DB.courses.push(c); });
+  persist(); return courses.length;
+}
+export async function adminImportExams(u, manifest, readPage, onProgress = () => {}) {
+  load(); mustAdmin(u);
+  const st = { added: 0, skipped: 0, failed: [] }; let done = 0;
+  for (const m of manifest.exams || []) {
+    const id = 'batch-' + m.key;
+    const old = DB.exams.find(e => e.id === id);
+    if (old && old.complete && old.pageCount === m.pages.length) { st.skipped++; onProgress(++done, manifest.exams.length, st); continue; }
+    try {
+      for (let i = 0; i < m.pages.length; i++) await idbPut(`${id}:${i}`, await readPage(m.pages[i]));
+      DB.exams = DB.exams.filter(e => e.id !== id);
+      DB.exams.push({ id, courseId: m.courseId, year: m.year ?? null, teacher: m.teacher || '', examType: m.examType, title: m.title || '', share: { mode: 'all' }, pageCount: m.pages.length, uploaderUid: u, status: 'approved', viewCount: 0, views: [], hasNotes: false, uploaded: true, complete: true, createdAt: today() });
+      persist(); st.added++;
+    } catch { st.failed.push(m.key); }
+    onProgress(++done, manifest.exams.length, st);
+  }
+  return st;
+}

@@ -337,22 +337,41 @@ export async function adminImportOfficial(u) {
 export async function adminImportExams(u, manifest, readPage, onProgress = () => {}) {
   await mustAdmin(u);
   const list = manifest.exams || [];
+  const st = { added: 0, skipped: 0, failed: [] };
   let done = 0;
   for (const m of list) {
     const id = 'batch-' + m.key;
     const ref = doc(fs, 'exams', id);
-    await setDoc(ref, {
-      courseId: m.courseId, year: m.year ?? null, teacher: m.teacher || '', examType: m.examType, title: m.title || '',
-      share: { mode: 'all' }, pageCount: m.pages.length, uploaderUid: u, status: 'approved', viewCount: 0,
-      hasNotes: false, uploaded: true, source: 'batch', createdAt: today()
-    }).catch(e => { throw PERM(e); });
-    for (let i = 0; i < m.pages.length; i++) {
-      await setDoc(doc(fs, 'exams', id, 'pages', String(i)), { n: i, image: await readPage(m.pages[i]) });
+    try {
+      const old = await getDoc(ref);
+      if (old.exists() && old.data().complete && old.data().pageCount === m.pages.length) { st.skipped++; onProgress(++done, list.length, st); continue; }
+      await setDoc(ref, {
+        courseId: m.courseId, year: m.year ?? null, teacher: m.teacher || '', examType: m.examType, title: m.title || '',
+        share: { mode: 'all' }, pageCount: m.pages.length, uploaderUid: u, status: 'approved', viewCount: old.exists() ? (old.data().viewCount || 0) : 0,
+        hasNotes: false, uploaded: true, source: 'batch', complete: false, createdAt: old.exists() ? (old.data().createdAt || today()) : today()
+      }).catch(e => { throw PERM(e); });
+      for (let i = 0; i < m.pages.length; i++) {
+        await setDoc(doc(fs, 'exams', id, 'pages', String(i)), { n: i, image: await readPage(m.pages[i]) });
+      }
+      await setDoc(ref, { complete: true }, { merge: true });
+      await deleteDoc(doc(fs, 'aiCache', m.courseId)).catch(() => {});
+      st.added++;
+    } catch (e) {
+      if (/權限|permission/i.test(e.message)) throw e;
+      st.failed.push(m.key);
     }
-    await deleteDoc(doc(fs, 'aiCache', m.courseId)).catch(() => {});
-    onProgress(++done, list.length);
+    onProgress(++done, list.length, st);
   }
-  return done;
+  return st;
+}
+
+// 批次匯入時，清單裡附的新課程直接寫進課程資料
+export async function adminUpsertCourses(u, courses) {
+  await mustAdmin(u);
+  const b = writeBatch(fs);
+  courses.forEach(c => b.set(doc(fs, 'courses', c.id), c, { merge: true }));
+  await b.commit().catch(e => { throw PERM(e); });
+  return courses.length;
 }
 
 // 匯入示範資料（官方資料尚未建立時使用）：課程、開課、學程、畢業門檻，以及示範考古題、重點、評價
