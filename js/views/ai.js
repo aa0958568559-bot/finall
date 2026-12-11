@@ -121,10 +121,16 @@ export const forms = {
     const s = st();
     s.chat.push({ role: 'me', text });
     s.busy = true; core.render();
-    const res = await ai.interpret(text, prefs(), S.catalog);
-    s.chat.push({ role: 'ai', text: res.reply });
-    if (res.understood) { await setPrefs(res.prefs); s.busy = false; await run(); }
-    else { s.busy = false; core.render(); }
+    try {
+      const res = await ai.interpret(text, prefs(), S.catalog);
+      s.chat.push({ role: 'ai', text: res.reply });
+      if (res.understood) { await setPrefs(res.prefs); s.busy = false; await run(); }
+      else { s.busy = false; core.render(); }
+    } catch {
+      s.chat.push({ role: 'ai', text: 'AI 暫時沒有回應，請再試一次；也可以直接修改左邊的條件。' });
+      s.busy = false;
+      core.render();
+    }
   }
 };
 

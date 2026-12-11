@@ -1,6 +1,6 @@
 // F06 課程詳情、F14 課程評價（彈出視窗）
 import { db } from '../services/index.js';
-import { S, refresh, offeringsOf, courseName, publicReviews, teacherHistory } from '../state.js';
+import { S, refresh, offeringsOf, courseName, publicReviews, teacherHistory, latestTeacherHistory } from '../state.js';
 import { esc, toast, openModal, closeModal, modalHead, stars } from '../ui.js';
 import { offeringOf, slotsText, TYPE_LABEL, GRADES, semYear } from '../logic/schedule.js';
 import { programsOf, ratingSummary } from '../logic/credits.js';
@@ -47,7 +47,7 @@ export function openCourse(id, tab = 'info') {
           <li>可互相抵用：${esc(eq)}</li>
         </ul>
         <h3 style="margin-top:12px">歷年授課教授</h3>
-        <ul class="plain small">${[...new Map(history.map(o => [semYear(o.semester), o])).values()].map(o => `<li>${semYear(o.semester)} 學年度：${esc(o.teacher)}</li>`).join('')}</ul>
+        <ul class="plain small">${latestTeacherHistory(c.id).map(o => `<li>${semYear(o.semester)} 學年度：${esc(o.teacher)}</li>`).join('') || '<li class="muted">目前沒有歷年授課資料</li>'}</ul>
       </div>
       <div>
         <h3>學長姐怎麼說</h3>
@@ -84,7 +84,7 @@ function reviewForm(c, history) {
 
 export const actions = {
   detail(el) { openCourse(el.dataset.id, el.dataset.tab || 'info'); },
-  async 'detail-toggle'(el) { await togglePlan(el.dataset.id); closeModal(); core.render(); },
+  async 'detail-toggle'(el) { if (await togglePlan(el.dataset.id)) { closeModal(); core.render(); } },
   'close-modal-link'() { closeModal(); }
 };
 

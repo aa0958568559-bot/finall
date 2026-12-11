@@ -322,6 +322,7 @@ legend { font-weight: 500; font-size: .9rem; margin-bottom: 6px; }
 /* 考古題 */
 .search-big { display: flex; gap: 10px; margin-bottom: 20px; max-width: 560px; }
 .search-big .input { flex: 1; }
+.select-search { display: none; }
 .exam-course-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: -4px 0 12px; }
 .exam-filter-btn { min-height: 46px; white-space: normal; }
 .course-tile { display: flex; flex-direction: column; gap: 4px; text-align: left; cursor: pointer; font: inherit; }
@@ -378,6 +379,9 @@ legend { font-weight: 500; font-size: .9rem; margin-bottom: 6px; }
 
 @media (max-width: 900px) {
   .tt-swipe-hint { display: block; margin: 0 0 8px; text-align: right; }
+  .select-search { display: flex; max-width: none; margin-bottom: 14px; }
+  .select-layout, .exam-detail-layout { display: flex; flex-direction: column; }
+  .select-layout .select-side, .exam-detail-layout .exam-cram { order: -1; }
   .grid-4 { grid-template-columns: 1fr 1fr; }
   .hide-sm { display: none; }
   .opts, .two-col { grid-template-columns: 1fr; }

@@ -1,27 +1,35 @@
 // F12 考古題庫（瀏覽、檢視、上傳、學長姐重點）、F13 臨時抱佛腳
 import { db, ai } from '../services/index.js';
-import { S, refresh, courseName, teacherHistory, nowSemester } from '../state.js';
+import { S, refresh, courseName, teacherHistory, latestTeacherHistory, nowSemester } from '../state.js';
 import { esc, toast, openModal, closeModal, modalHead, empty } from '../ui.js';
 import { EXAM_TYPES, semYear } from '../logic/schedule.js';
 import { shareText, STATUS_LABEL } from '../logic/share.js';
 import { fileToPages } from '../logic/media.js';
 import { core } from '../core.js';
 
-const st = () => S.ui.ex || (S.ui.ex = { course: '', type: '全部', teacher: '', q: '', courseFilter: 'completed', cram: false, cramStarted: false, cramType: '期中考', cramMessages: [], cramBusy: false, tab: 'must', kit: null, kitFor: '', card: 0, flip: false, answers: {} });
+const st = () => S.ui.ex || (S.ui.ex = { course: '', type: '全部', teacher: '', q: '', courseFilter: 'completed', cram: false, cramStarted: false, cramType: '期中考', cramMessages: [], cramBusy: false, tab: 'must', kit: null, kitFor: '', card: 0, flip: false, answers: {}, routeHash: null });
 const usersById = () => Object.fromEntries(S.people.map(u => [u.uid, u]));
 const yearsList = () => { const y = semYear(nowSemester()); return [y, y - 1, y - 2, y - 3, y - 4]; };
 
-export function setParams(params) {
+export function setParams(params, routeChanged = false) {
   const s = st();
-  if (params.has('course')) {
-    const c = params.get('course');
+  if (routeChanged || s.routeHash === null) {
+    const c = params.get('course') || '';
     if (c !== s.course) {
       s.course = c; s.kit = null; s.kitFor = ''; s.cram = false; s.cramStarted = false;
       s.cramType = '期中考'; s.cramMessages = []; s.cramBusy = false;
     }
+    s.cram = params.get('cram') === '1' && !!c;
+    s.routeHash = location.hash;
   }
-  if (params.has('cram')) s.cram = params.get('cram') === '1' && !!s.course;
-  if (params.get('upload') === '1') setTimeout(openUpload, 0);
+  if (params.get('upload') === '1') {
+    const cleanParams = new URLSearchParams(params);
+    cleanParams.delete('upload');
+    const cleanHash = `#/exams${cleanParams.toString() ? `?${cleanParams}` : ''}`;
+    history.replaceState(null, '', `${location.pathname}${location.search}${cleanHash}`);
+    s.routeHash = cleanHash;
+    setTimeout(() => { if (location.hash === cleanHash) openUpload(); }, 0);
+  }
 }
 
 export function render() {
@@ -31,8 +39,9 @@ export function render() {
     <div class="row"><button class="btn secondary" data-action="note-open">上傳重點</button><button class="btn" data-action="upload-open">上傳考古題</button></div></div>`;
 
   if (!s.course) {
+    const query = s.q.trim().toLocaleLowerCase();
     const byCourse = S.catalog.courses.map(c => ({ c, list: visible.filter(e => e.courseId === c.id) }))
-      .filter(x => (!s.q || x.c.name.includes(s.q)));
+      .filter(({ c }) => (!query || c.name.toLocaleLowerCase().includes(query) || String(c.code || c.id).toLocaleLowerCase().includes(query)));
     const allWithExams = byCourse.filter(x => x.list.length)
       .sort((a, b) => Number((S.user.completed || []).includes(b.c.id)) - Number((S.user.completed || []).includes(a.c.id)));
     const completed = new Set(S.user.completed || []);
@@ -45,7 +54,7 @@ export function render() {
       ['other', `只看選修／通識（${allWithExams.filter(x => ['elective', 'general'].includes(x.c.type) && x.c.category !== '共同必修').length}）`]
     ];
     return `${head}
-      <form data-form="exam-search" class="search-big"><input name="q" class="input" placeholder="輸入課名，例如：微分方程" value="${esc(s.q)}" aria-label="搜尋課程"><button class="btn">搜尋</button></form>
+      <form data-form="exam-search" class="search-big"><input name="q" class="input" placeholder="輸入課名或課號，例如：微分方程" value="${esc(s.q)}" aria-label="搜尋課名或課號"><button class="btn">搜尋</button></form>
       <div class="exam-course-filters" role="group" aria-label="依修課類別篩選">${examFilter.map(([key, label]) => `<button class="btn exam-filter-btn ${s.courseFilter === key ? 'secondary' : 'outline'}" data-action="ex-filter" data-v="${key}" aria-pressed="${s.courseFilter === key}">${label}</button>`).join('')}</div>
       ${s.courseFilter !== 'all' && has.length ? '<button class="btn ghost small" data-action="ex-filter-reset">顯示全部課程</button>' : ''}
       ${has.length ? `<div class="grid grid-3">${has.map(({ c, list }) => `<button class="card course-tile" data-action="ex-course" data-id="${c.id}"><b>${esc(c.name)}</b><span class="small muted">${list.length} 份${list.some(e => e.year) ? `・最新 ${Math.max(...list.filter(e => e.year).map(e => e.year))} 學年度` : ''}</span></button>`).join('')}</div>`
@@ -54,6 +63,8 @@ export function render() {
   }
 
   const c = S.courseMap[s.course];
+  if (!c) return `${head}<div class="card">${empty('找不到這門課程，課程資料可能已更新。', '<button class="btn secondary small" data-action="ex-back">返回全部課程</button>')}</div>`;
+  const teachersByYear = latestTeacherHistory(c.id);
   let list = visible.filter(e => e.courseId === s.course);
   const teachers = [...new Set(list.map(e => e.teacher))];
   if (s.type !== '全部') list = list.filter(e => e.examType === s.type);
@@ -78,8 +89,8 @@ export function render() {
 
   return `${head}
     <div class="row" style="margin-bottom:16px"><button class="btn ghost small" data-action="ex-back">← 全部課程</button><h2>${esc(c.name)}</h2>
-      <span class="small muted">歷年教授：${[...new Map(teacherHistory(c.id).map(o => [semYear(o.semester), o])).values()].map(o => `${semYear(o.semester)} ${esc(o.teacher)}`).join('、')}</span></div>
-    <div class="split">${left}<div>${cramCard()}</div></div>`;
+      <span class="small muted">${teachersByYear.length ? `歷年教授：${teachersByYear.map(o => `${semYear(o.semester)} ${esc(o.teacher)}`).join('、')}` : '目前沒有歷年授課資料'}</span></div>
+    <div class="split exam-detail-layout">${left}<div class="exam-cram">${cramCard()}</div></div>`;
 }
 
 // ---------- 臨時抱佛腳 ----------
@@ -94,7 +105,7 @@ async function loadKit() {
   try {
     const exams = S.exams.filter(e => e.courseId === courseId && e.status === 'approved');
     const notes = S.notes.filter(n => n.courseId === courseId && n.status === 'approved');
-    if (!exams.length && !notes.length) s.kit = 'none';
+    if (!exams.length && !notes.length && !s.cramMessages.some(m => m.role === 'user')) s.kit = 'none';
     else {
       const hasPersonalHints = s.cramMessages.some(m => m.role === 'user');
       const cacheKey = `${courseId}__${examType}`;

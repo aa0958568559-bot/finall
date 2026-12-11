@@ -26,12 +26,24 @@ function parseHash() {
 }
 
 let renderSeq = 0;
+let routeChangePending = true;
 async function render() {
   const seq = ++renderSeq;
+  const routeChanged = routeChangePending;
+  routeChangePending = false;
   if (!S.account) { app.innerHTML = gate.login(); return; }
   if (!S.user || S.user.status === 'rejected') { app.innerHTML = gate.apply(); return; }
   if (S.user.status === 'pending') { app.innerHTML = gate.waiting(); return; }
-  if (!S.catalog) await loadData();
+  if (!S.catalog) {
+    try { await loadData(); }
+    catch (e) {
+      console.error(e);
+      if (seq !== renderSeq) return;
+      app.innerHTML = `<div class="onboard"><div class="onboard-card narrow" role="alert"><h1>資料暫時無法載入</h1><p class="muted">目前讀不到課程與考古題資料，請確認網路連線後重試。</p><button class="btn" data-action="retry">重新載入</button></div></div>`;
+      return;
+    }
+  }
+  if (seq !== renderSeq) return;
   if (!S.user.onboarded) { app.innerHTML = gate.onboard(); return; }
 
   let { path, params } = parseHash();
@@ -42,11 +54,11 @@ async function render() {
   if (path === 'admin' && !isAdmin()) content = `<div class="card">${'<div class="empty"><p>這一頁只有管理員可以查看。</p><a class="btn secondary small" href="#/home">回首頁</a></div>'}</div>`;
   else {
     try {
-      if (path === 'exams') exams.setParams(params);
+      if (path === 'exams') exams.setParams(params, routeChanged);
       if (page.preload) await page.preload(params);
       if (seq !== renderSeq) return;
       content = page.render();
-    } catch (e) { console.error(e); content = `<div class="card"><div class="empty"><p>這一頁載入失敗：${esc(e.message)}</p><button class="btn secondary small" data-action="retry">再試一次</button></div></div>`; }
+    } catch (e) { console.error(e); content = `<div class="card"><div class="empty" role="alert"><p>這一頁暫時無法載入，請確認網路連線後重試。</p><button class="btn secondary small" data-action="retry">再試一次</button></div></div>`; }
   }
   if (seq !== renderSeq) return;
   const y = window.scrollY;
@@ -55,7 +67,7 @@ async function render() {
   core.keepScroll = true;
 }
 core.render = render;
-window.addEventListener('hashchange', () => { core.keepScroll = false; render(); });
+window.addEventListener('hashchange', () => { routeChangePending = true; core.keepScroll = false; render(); });
 
 // 左側選單收合（只影響電腦版），記在這台瀏覽器
 const NAV_KEY = 'dike-nav-collapsed';
@@ -101,7 +113,7 @@ function shell(active, content) {
       </div>
       ${content}
     </main>
-    <nav class="bottom-nav" aria-label="主選單">${bottom.map(([k, l]) => `<a class="${k === active ? 'active' : ''}" href="#/${k}">${icon(k)}${l}</a>`).join('')}</nav>
+    <nav class="bottom-nav" aria-label="主選單">${bottom.map(([k, l]) => `<a class="${k === active ? 'active' : ''}" href="#/${k}" ${k === active ? 'aria-current="page"' : ''}>${icon(k)}${l}</a>`).join('')}</nav>
     <button class="fab" data-action="report">💬 回報問題</button>
   </div>`;
 }
@@ -131,7 +143,7 @@ const actions = Object.assign({}, gate.actions, home.actions, select.actions, co
 const forms = Object.assign({}, gate.forms, select.forms, course.forms, aiView.forms, timetable.forms, exams.forms, me.forms, admin.forms, {
   search(fd) {
     const q = fd.get('q').trim();
-    if (parseHash().path === 'exams') { exams.search(q); render(); return; }
+    if (parseHash().path === 'exams') { exams.search(q); core.go('exams'); return; }
     S.ui.selFilter = { ...(S.ui.selFilter || { type: 'all', mine: false }), q };
     core.go('select');
   },

@@ -8,6 +8,7 @@ import { core } from '../core.js';
 import { readZip } from '../logic/zip.js';
 
 const TABS = [['overview', '總覽'], ['apply', '註冊申請'], ['content', '內容審核'], ['data', '官方資料'], ['reports', '問題回報'], ['users', '使用者管理']];
+const PAGE_LABELS = { home: '首頁', select: '選課助手', ai: 'AI 選課', timetable: '我的課表', exams: '考古題庫', progress: '學分進度', me: '我的', admin: '管理後台' };
 const A = () => S.ui.admin || (S.ui.admin = { tab: 'overview', sem: selectSemester() });
 const uid = () => S.account.uid;
 
@@ -91,7 +92,7 @@ function data() {
 function reports() {
   const list = A().reports;
   return `<div class="card">${list.length ? `<ul class="list">${list.map(r => `<li class="list-item col">
-    <div class="row between"><span><span class="tag">${esc(r.type)}</span> <span class="small muted">${esc(userName(r.uid))}・頁面 ${esc(r.page)}・${esc(r.createdAt)}</span></span></div>
+    <div class="row between"><span><span class="tag">${esc(r.type)}</span> <span class="small muted">${esc(userName(r.uid))}・${PAGE_LABELS[r.page] || '其他頁面'}・${esc(r.createdAt)}</span></span></div>
     <p>${esc(r.text)}</p>
     <form data-form="ad-report" data-id="${r.id}" class="row"><div class="field"><label>狀態</label><select name="status" class="input">${REPORT_STATUS.map(s => `<option ${s === r.status ? 'selected' : ''}>${s}</option>`).join('')}</select></div><div class="field grow"><label>回覆</label><input name="reply" class="input" value="${esc(r.reply)}" maxlength="200"></div><button class="btn small" style="align-self:flex-end">更新</button></form>
   </li>`).join('')}</ul>` : empty('目前沒有回報')}</div>`;
@@ -156,7 +157,7 @@ function programEdit(id) {
 function gradEdit(y) {
   const r = S.catalog.graduation[y] || { total: 128, groups: { required: 48, elective: 40, general: 28 } };
   openModal(`${modalHead(y ? `編輯 ${y} 學年度版本` : '新增畢業門檻版本')}
-    <form data-form="ad-grad">
+    <form data-form="ad-grad" data-edit-year="${esc(y || '')}">
       <div class="field"><label>適用入學學年度（含之後）</label><input name="year" type="number" class="input" value="${y || semYear(nowSemester())}" ${y ? 'readonly' : ''} required></div>
       <div class="row"><div class="field"><label>總學分</label><input name="total" type="number" class="input" value="${r.total}"></div><div class="field"><label>系必修</label><input name="required" type="number" class="input" value="${r.groups.required}"></div><div class="field"><label>系選修</label><input name="elective" type="number" class="input" value="${r.groups.elective}"></div><div class="field"><label>通識</label><input name="general" type="number" class="input" value="${r.groups.general}"></div></div>
       <button class="btn block">儲存</button>
@@ -168,20 +169,24 @@ async function reload() { await preload(new URLSearchParams()); await refresh.ca
 export const actions = {
   async 'ad-official'(el) {
     if (!confirm('要匯入（或更新）地科系 111～115 學年度應修科目表與領域專長模組嗎？（課程、畢業門檻、學程，以及示範開課時段）')) return;
+    const label = el.textContent;
     el.disabled = true; el.textContent = '匯入中…';
-    const n = await db.adminImportOfficial(uid());
-    await refresh.catalog();
-    toast(`已匯入 ${n} 筆官方資料`);
-    await reload();
+    try {
+      const n = await db.adminImportOfficial(uid());
+      toast(`已匯入 ${n} 筆官方資料`);
+      await reload();
+    } finally { el.disabled = false; el.textContent = label; }
   },
   async 'ad-seed'(el) {
     if (!db.adminImportSeed) return;
     if (!confirm('要匯入示範資料嗎？（課程、開課時段、學程、畢業門檻、示範考古題與評價）')) return;
+    const label = el.textContent;
     el.disabled = true; el.textContent = '匯入中…';
-    const n = await db.adminImportSeed(uid());
-    await refresh.catalog(); await refresh.exams(); await refresh.reviews();
-    toast(`已匯入 ${n} 筆示範資料`);
-    await reload();
+    try {
+      const n = await db.adminImportSeed(uid());
+      toast(`已匯入 ${n} 筆示範資料`);
+      await reload();
+    } finally { el.disabled = false; el.textContent = label; }
   },
   async 'ad-status'(el) {
     await db.adminSetStatus(uid(), el.dataset.uid, el.dataset.v);
@@ -237,8 +242,11 @@ export const forms = {
     await db.adminSaveProgram(uid(), { ...p, name: fd.get('name').trim(), need: Number(fd.get('need')), courses: fd.getAll('courses') });
     closeModal(); toast('已儲存學程'); await reload();
   },
-  async 'ad-grad'(fd) {
-    await db.adminSaveGraduation(uid(), Number(fd.get('year')), { total: Number(fd.get('total')), groups: { required: Number(fd.get('required')), elective: Number(fd.get('elective')), general: Number(fd.get('general')) } });
+  async 'ad-grad'(fd, form) {
+    const year = Number(fd.get('year'));
+    if (!Number.isInteger(year) || year < 1) { toast('請輸入有效的入學學年度'); return; }
+    if (!form.dataset.editYear && S.catalog.graduation[year]) { toast(`${year} 學年度已經有版本，請回列表編輯原本的版本。`); return; }
+    await db.adminSaveGraduation(uid(), year, { total: Number(fd.get('total')), groups: { required: Number(fd.get('required')), elective: Number(fd.get('elective')), general: Number(fd.get('general')) } });
     closeModal(); toast('已儲存畢業門檻'); await reload();
   },
   async 'ad-report'(fd, form) {

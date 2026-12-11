@@ -1,7 +1,7 @@
 // 全域狀態：目前帳號、使用者資料與從服務層讀進來的資料
 import { db } from './services/index.js';
 import { ratingSummary } from './logic/credits.js';
-import { semesterOf, nextSemester } from './logic/schedule.js';
+import { semesterOf, nextSemester, semYear } from './logic/schedule.js';
 
 export const S = {
   account: null,       // 登入的 Google 帳號
@@ -59,4 +59,13 @@ export function ratingsMap() {
 export function teacherHistory(courseId) {
   return S.catalog.offerings.filter(o => o.courseId === courseId)
     .sort((a, b) => b.semester.localeCompare(a.semester));
+}
+
+export function latestTeacherHistory(courseId) {
+  const latest = new Map();
+  teacherHistory(courseId).forEach(o => {
+    const year = semYear(o.semester);
+    if (!latest.has(year)) latest.set(year, o);
+  });
+  return [...latest.values()];
 }

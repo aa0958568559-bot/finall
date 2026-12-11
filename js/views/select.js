@@ -35,9 +35,10 @@ export function render() {
   const requiredPreview = prefillRequiredPlan(p, S.catalog, p.semester);
   const mine = new Set((p.programs || []).flatMap(id => S.catalog.programs.find(x => x.id === id)?.courses || []));
   const q = f.q.trim();
+  const query = q.toLocaleLowerCase();
   const list = offerings.map(o => ({ o, c: S.courseMap[o.courseId] })).filter(({ o, c }) => c &&
     (f.type === 'all' || c.type === f.type) && (!f.mine || mine.has(c.id)) &&
-    (!q || c.name.includes(q) || o.teacher.includes(q)))
+    (!q || c.name.toLocaleLowerCase().includes(query) || String(c.code || c.id).toLocaleLowerCase().includes(query) || o.teacher.includes(q)))
     .sort((a, b) => Number(isGradeRequired(b.c, p.grade)) - Number(isGradeRequired(a.c, p.grade)));
 
   const cards = list.map(({ o, c }) => {
@@ -77,7 +78,8 @@ export function render() {
   return `
     <div class="page-head"><div><h1>選課助手</h1><p class="muted">${esc(p.semester)} 學期開課・點課名可以看詳細資訊與評價</p></div></div>
     ${required.length ? `<div class="required-note"><span aria-hidden="true">📚</span><div><b>本年級必修已先幫你排好</b><span>${selectedRequired.length} / ${required.length} 門已在課表中；已修過的課會略過。你仍可自行調整。</span>${requiredPreview.blocked.length ? `<span class="warn">有課程和目前課表或不能上課時段衝突，尚未加入：${requiredPreview.blocked.map(id => esc(courseName(id))).join('、')}</span>` : ''}</div></div>` : ''}
-    <div class="split">
+    <form data-form="sel-search" class="search-big select-search" role="search"><input name="q" class="input" value="${esc(q)}" placeholder="搜尋課名、課號或老師" aria-label="搜尋課名、課號或老師"><button class="btn">搜尋</button></form>
+    <div class="split select-layout">
       <div>
         <div class="chips" style="margin-bottom:16px">
           ${[['all', '全部'], ['required', '必修'], ['elective', '選修'], ['general', '通識']].map(([k, l]) => `<button class="chip ${f.type === k ? 'on' : ''}" data-action="sel-type" data-v="${k}" aria-pressed="${f.type === k}">${l}</button>`).join('')}
@@ -86,7 +88,7 @@ export function render() {
         </div>
         ${cards || `<div class="card">${empty('找不到符合的課程，換個篩選條件試試看', '<button class="btn secondary small" data-action="sel-reset">清除篩選</button>')}</div>`}
       </div>
-      <div class="grid">
+      <div class="grid select-side">
         <div class="card">
           <div class="card-head"><h2>預覽課表</h2><span class="muted small">${plan.length} 門・${sumCredits(plan, S.courseMap)} 學分</span></div>
           ${timetable(planItems(plan, p.semester), unavailable, 28)}
@@ -108,7 +110,7 @@ export function unavailableCard() {
     ${unavailable.length ? `<ul class="list" style="margin-bottom:12px">${unavailable.map((u, i) => `<li class="list-item"><div class="grow"><b>${esc(u.label)}</b><div class="small muted">${slotText(u)}</div></div><button class="btn ghost small" data-action="del-unavail" data-i="${i}">刪除</button></li>`).join('')}</ul>` : ''}
     <form data-form="unavail">
       <div class="row">
-        <div class="field"><label for="u-day">星期</label><select id="u-day" name="day" class="input">${[1, 2, 3, 4, 5].map(d => `<option value="${d}">${DAY_LABEL[d]}</option>`).join('')}</select></div>
+        <div class="field"><label for="u-day">星期</label><select id="u-day" name="day" class="input">${[1, 2, 3, 4, 5, 6, 7].map(d => `<option value="${d}">${DAY_LABEL[d]}</option>`).join('')}</select></div>
         <div class="field"><label for="u-start">開始</label><input id="u-start" name="start" type="time" class="input" value="18:00" required></div>
         <div class="field"><label for="u-end">結束</label><input id="u-end" name="end" type="time" class="input" value="21:00" required></div>
       </div>
@@ -182,6 +184,7 @@ export const actions = {
 };
 
 export const forms = {
+  'sel-search'(fd) { F().q = fd.get('q').trim(); core.render(); },
   async unavail(fd) {
     const start = fd.get('start'), end = fd.get('end');
     if (toMin(end) <= toMin(start)) { toast('結束時間要晚於開始時間'); return; }
