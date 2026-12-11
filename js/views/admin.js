@@ -266,8 +266,15 @@ export const change = {
     const byName = Object.fromEntries(files.map(f => [f.name, f]));
     const missing = manifest.exams.flatMap(m => m.pages).filter(n => !byName[n]);
     if (missing.length) { toast(`少了 ${missing.length} 張圖片（例如 ${missing[0]}），請全選資料夾裡的檔案`); return; }
-    const unknown = [...new Set(manifest.exams.map(m => m.courseId))].filter(id => !S.courseMap[id]);
-    if (unknown.length) { toast(`課程資料裡沒有：${unknown.join('、')}，請先匯入應修科目表`); return; }
+    let unknown = [...new Set(manifest.exams.map(m => m.courseId))].filter(id => !S.courseMap[id]);
+    if (unknown.length && db.adminImportOfficial) {
+      // 資料庫裡的應修科目表是舊版：先自動更新（只覆蓋課程、學程、畢業門檻）
+      say('課程資料是舊版，先更新應修科目表…');
+      await db.adminImportOfficial(uid());
+      await refresh.catalog();
+      unknown = unknown.filter(id => !S.courseMap[id]);
+    }
+    if (unknown.length) { toast(`課程資料裡沒有：${unknown.join('、')}，請先到「官方資料」新增這些課程`); say(''); return; }
     if (!confirm(`要匯入 ${manifest.exams.length} 份考古題（共 ${manifest.exams.reduce((s, m) => s + m.pages.length, 0)} 頁）嗎？匯入後會直接公開給所有已核可的同學。`)) return;
     el.disabled = true;
     const readPage = name => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(byName[name]); });
