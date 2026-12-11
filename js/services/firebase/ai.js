@@ -146,7 +146,7 @@ export async function cramKit(courseName, exams, notes, images = []) {
   try {
     const r = await askJSON(`以下是「${courseName}」的歷年考古題資訊與學長姐重點，考卷圖片附在後面（可能只有部分）。
 考古題（學年度｜教授｜類型）：
-${exams.map(e => `${e.year}｜${e.teacher}｜${e.examType}`).join('\n')}
+${exams.map(e => `${e.year || '年份不詳'}｜${e.teacher || '教授不詳'}｜${e.examType}${e.title ? '｜' + e.title : ''}`).join('\n')}
 學長姐重點：
 ${notes.map(n => `（${n.year}）${n.text}`).join('\n') || '無'}
 請整理三種考前複習內容：

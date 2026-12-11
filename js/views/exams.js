@@ -31,7 +31,7 @@ export function render() {
     const has = byCourse.filter(x => x.list.length);
     return `${head}
       <form data-form="exam-search" class="search-big"><input name="q" class="input" placeholder="輸入課名，例如：微分方程" value="${esc(s.q)}" aria-label="搜尋課程"><button class="btn">搜尋</button></form>
-      ${has.length ? `<div class="grid grid-3">${has.map(({ c, list }) => `<button class="card course-tile" data-action="ex-course" data-id="${c.id}"><b>${esc(c.name)}</b><span class="small muted">${list.length} 份・最新 ${Math.max(...list.map(e => e.year))} 學年度</span></button>`).join('')}</div>`
+      ${has.length ? `<div class="grid grid-3">${has.map(({ c, list }) => `<button class="card course-tile" data-action="ex-course" data-id="${c.id}"><b>${esc(c.name)}</b><span class="small muted">${list.length} 份${list.some(e => e.year) ? `・最新 ${Math.max(...list.filter(e => e.year).map(e => e.year))} 學年度` : ''}</span></button>`).join('')}</div>`
         : `<div class="card">${empty(s.q ? `找不到「${esc(s.q)}」的考古題` : '還沒有你看得到的考古題', '<button class="btn secondary small" data-action="upload-open">上傳第一份</button>')}</div>`}
       ${s.q && byCourse.some(x => !x.list.length) ? `<p class="small muted" style="margin-top:12px">${byCourse.filter(x => !x.list.length).map(x => esc(x.c.name)).join('、')} 目前沒有考古題。</p>` : ''}`;
   }
@@ -41,7 +41,7 @@ export function render() {
   const teachers = [...new Set(list.map(e => e.teacher))];
   if (s.type !== '全部') list = list.filter(e => e.examType === s.type);
   if (s.teacher) list = list.filter(e => e.teacher === s.teacher);
-  const years = [...new Set(list.map(e => e.year))].sort((a, b) => b - a);
+  const years = [...new Set(list.map(e => e.year ?? null))].sort((a, b) => (b ?? -1) - (a ?? -1));   // 年份不詳的排最後
   const notes = S.notes.filter(n => n.courseId === s.course && !n.examId);
   const people = usersById();
 
@@ -50,10 +50,10 @@ export function render() {
       ${['全部', ...EXAM_TYPES].map(t => `<button class="chip ${s.type === t ? 'on' : ''}" data-action="ex-type" data-v="${t}" aria-pressed="${s.type === t}">${t}</button>`).join('')}
       <select class="input small-input" data-ex-teacher aria-label="篩選教授"><option value="">教授：全部</option>${teachers.map(t => `<option ${s.teacher === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
     </div>
-    ${years.length ? years.map(y => `<h3 class="year-head">${y} 學年度</h3>${list.filter(e => e.year === y).map(e => `
+    ${years.length ? years.map(y => `<h3 class="year-head">${y ? `${y} 學年度` : '年份不詳'}</h3>${list.filter(e => (e.year ?? null) === y).map(e => `
       <button class="exam-card" data-action="ex-view" data-id="${e.id}">
         <span class="exam-thumb" aria-hidden="true">${e.pageCount}<small>頁</small></span>
-        <span class="grow"><b>${esc(e.examType)}・${esc(e.teacher)}</b><span class="small muted">已被 ${e.viewCount} 人使用${e.uploaderUid === S.account.uid ? `・${shareText(e.share, people)}` : ''}</span></span>
+        <span class="grow"><b>${esc(e.examType)}${e.teacher ? `・${esc(e.teacher)}` : ''}${e.title ? `・${esc(e.title)}` : ''}</b><span class="small muted">已被 ${e.viewCount} 人使用${e.uploaderUid === S.account.uid ? `・${shareText(e.share, people)}` : ''}</span></span>
         ${e.hasNotes ? '<span class="tag">含學長姐重點</span>' : ''}${e.status !== 'approved' ? `<span class="tag amber">${STATUS_LABEL[e.status]}</span>` : ''}
       </button>`).join('')}`).join('') : `<div class="card">${empty('這個條件下沒有考古題')}</div>`}
     ${notes.length ? `<h3 class="year-head">學長姐整理的重點</h3>${notes.map(n => `<div class="card soft note"><div class="small muted">${n.year} 學年度${n.status !== 'approved' ? `・<span class="tag amber">${STATUS_LABEL[n.status]}</span>` : ''}</div><p>${esc(n.text)}</p></div>`).join('')}` : ''}
@@ -129,14 +129,14 @@ function cramCard() {
 // ---------- 檢視考古題 ----------
 async function viewExam(id) {
   const e = S.exams.find(x => x.id === id);
-  openModal(`${modalHead(`${courseName(e.courseId)} ${e.year} 學年度 ${e.examType}`)}${empty('載入中…')}`, true);
+  openModal(`${modalHead(`${courseName(e.courseId)} ${e.year ? e.year + ' 學年度' : '（年份不詳）'} ${e.examType}`)}${empty('載入中…')}`, true);
   try {
     const pages = await db.getExamPages(S.account.uid, id);
     const count = await db.recordView(S.account.uid, id);
     e.viewCount = count;
     const notes = S.notes.filter(n => n.examId === id);
-    openModal(`${modalHead(`${courseName(e.courseId)} ${e.year} 學年度 ${e.examType}`)}
-      <p class="muted small" style="margin-top:-8px">${esc(e.teacher)}・${e.pageCount} 頁・已被 ${count} 人使用</p>
+    openModal(`${modalHead(`${courseName(e.courseId)} ${e.year ? e.year + ' 學年度' : '（年份不詳）'} ${e.examType}`)}
+      <p class="muted small" style="margin-top:-8px">${e.title ? esc(e.title) + '・' : ''}${e.teacher ? esc(e.teacher) + '・' : ''}${e.pageCount} 頁・已被 ${count} 人使用</p>
       ${notes.length ? notes.map(n => `<div class="card soft note"><b>學長姐重點</b><p>${esc(n.text)}</p></div>`).join('') : ''}
       <div class="pages">${pages.map((src, i) => `<img src="${src}" alt="第 ${i + 1} 頁" loading="lazy">`).join('')}</div>`, true);
     core.render();

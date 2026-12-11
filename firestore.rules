@@ -71,10 +71,10 @@ service cloud.firestore {
         || (signedIn() && resource.data.uploaderUid == request.auth.uid)
         || (isApproved() && resource.data.status == 'approved');
       // 上傳：一律是待審核，使用次數從 0 開始
-      allow create: if isApproved()
+      allow create: if isAdmin() || (isApproved()
         && request.resource.data.uploaderUid == request.auth.uid
         && request.resource.data.status == 'pending'
-        && request.resource.data.viewCount == 0;
+        && request.resource.data.viewCount == 0);
       // 一般使用者只能把使用次數 +1，而且同一人只能加一次（同時建立 views/{自己}）
       allow update: if isAdmin() || (isApproved()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewCount'])
@@ -86,9 +86,9 @@ service cloud.firestore {
       // 考卷每一頁的圖片：依分享範圍保護
       match /pages/{n} {
         allow read: if canSeeItem(get(examPath()).data);
-        allow create: if isApproved()
+        allow create: if isAdmin() || (isApproved()
           && get(examPath()).data.uploaderUid == request.auth.uid
-          && get(examPath()).data.status == 'pending';
+          && get(examPath()).data.status == 'pending');
         allow update, delete: if isAdmin();
       }
 

@@ -29,8 +29,12 @@ export function render() {
 function overview() {
   const o = A().ov;
   const tile = (n, l, tab) => `<a class="card stat" href="#/admin?tab=${tab}"><b>${n}</b><span>${l}</span></a>`;
-  const seed = o.catalogEmpty ? `<div class="card hero" style="margin-bottom:20px"><h2>還沒有官方資料</h2><p>資料庫裡還沒有課程、學程與畢業門檻。可以先匯入示範資料（課程、開課時段、學程、示範考古題與評價）讓系統能完整操作，之後再到「官方資料」依系網公告修改。</p><button class="btn" data-action="ad-seed">匯入示範資料</button></div>` : '';
-  return `${seed}<div class="grid grid-4">${tile(o.pendingUsers, '待核可申請', 'apply')}${tile(o.pendingContent, '待審核內容', 'content')}${tile(o.openReports, '待處理回報', 'reports')}${tile(o.admins + ' 位', '管理員', 'users')}</div>
+  const canImport = !!db.adminImportOfficial;
+  const seed = canImport && o.catalogEmpty ? `<div class="card hero" style="margin-bottom:20px"><h2>還沒有官方資料</h2><p>匯入地科系 111～115 學年度入學適用的應修科目表：課程、學分、必選修類別、核心選修領域、各入學年度畢業門檻與學程。各學期上課時段學校尚未公告，會先放示範時段（教授標示「待公告」），之後到「官方資料」修改。</p><button class="btn" data-action="ad-official">匯入應修科目表</button></div>` : '';
+  const batch = canImport ? `<div class="card" style="margin-bottom:20px"><h2>批次匯入考古題</h2><p class="small muted">選擇整理好的資料夾裡「全部」檔案（manifest.json 與所有圖片，可用 Ctrl＋A 全選）。匯入的考古題會直接公開給所有已核可的同學；同一份重複匯入會覆蓋，不會重複。</p>
+      <label class="btn secondary">選擇檔案<input type="file" multiple accept=".json,.jpg,.jpeg,image/jpeg,application/json" data-ad-batch hidden></label>
+      <p class="small" id="batch-progress" aria-live="polite"></p></div>` : '';
+  return `${seed}${batch}<div class="grid grid-4">${tile(o.pendingUsers, '待核可申請', 'apply')}${tile(o.pendingContent, '待審核內容', 'content')}${tile(o.openReports, '待處理回報', 'reports')}${tile(o.admins + ' 位', '管理員', 'users')}</div>
     <p class="small muted" style="margin-top:16px">系統隨時至少保留 2 位管理員。畢業前記得到「使用者管理」指派或移交管理員。</p>`;
 }
 
@@ -160,6 +164,14 @@ function gradEdit(y) {
 async function reload() { await preload(new URLSearchParams()); await refresh.catalog(); await refresh.exams(); await refresh.reviews(); core.render(); }
 
 export const actions = {
+  async 'ad-official'(el) {
+    if (!confirm('要匯入地科系 111～115 學年度應修科目表嗎？（課程、畢業門檻、學程，以及示範開課時段）')) return;
+    el.disabled = true; el.textContent = '匯入中…';
+    const n = await db.adminImportOfficial(uid());
+    await refresh.catalog();
+    toast(`已匯入 ${n} 筆官方資料`);
+    await reload();
+  },
   async 'ad-seed'(el) {
     if (!db.adminImportSeed) return;
     if (!confirm('要匯入示範資料嗎？（課程、開課時段、學程、畢業門檻、示範考古題與評價）')) return;
@@ -242,5 +254,30 @@ export const change = {
     if (S.user.role !== 'admin') { core.go('home'); return; }
     await reload();
   },
-  'ad-sem'(el) { A().sem = el.value; core.render(); }
+  'ad-sem'(el) { A().sem = el.value; core.render(); },
+  // 批次匯入考古題：讀 manifest.json，再依序把每頁圖片寫進資料庫
+  async 'ad-batch'(el) {
+    const files = [...el.files];
+    const out = document.getElementById('batch-progress');
+    const say = t => { if (out) out.textContent = t; };
+    const mf = files.find(f => f.name === 'manifest.json');
+    if (!mf) { toast('沒有找到 manifest.json，請選擇資料夾裡的全部檔案'); return; }
+    const manifest = JSON.parse(await mf.text());
+    const byName = Object.fromEntries(files.map(f => [f.name, f]));
+    const missing = manifest.exams.flatMap(m => m.pages).filter(n => !byName[n]);
+    if (missing.length) { toast(`少了 ${missing.length} 張圖片（例如 ${missing[0]}），請全選資料夾裡的檔案`); return; }
+    const unknown = [...new Set(manifest.exams.map(m => m.courseId))].filter(id => !S.courseMap[id]);
+    if (unknown.length) { toast(`課程資料裡沒有：${unknown.join('、')}，請先匯入應修科目表`); return; }
+    if (!confirm(`要匯入 ${manifest.exams.length} 份考古題（共 ${manifest.exams.reduce((s, m) => s + m.pages.length, 0)} 頁）嗎？匯入後會直接公開給所有已核可的同學。`)) return;
+    el.disabled = true;
+    const readPage = name => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(byName[name]); });
+    say('匯入中…');
+    try {
+      const n = await db.adminImportExams(uid(), manifest, readPage, (d, t) => say(`匯入中… ${d} / ${t} 份`));
+      await refresh.exams();
+      toast(`已匯入 ${n} 份考古題`);
+      say(`完成：已匯入 ${n} 份考古題`);
+    } catch (e) { say('匯入中斷：' + e.message + '（可以再選一次，已匯入的會覆蓋不會重複）'); }
+    el.disabled = false;
+  }
 };

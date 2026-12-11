@@ -1,9 +1,10 @@
 // F11 學分進度
 import { S, courseName } from '../state.js';
 import { esc, progressBar, empty } from '../ui.js';
-import { graduationProgress, programProgress } from '../logic/credits.js';
+import { graduationProgress, programProgress, extraRules } from '../logic/credits.js';
+import { CORE_GROUP_LABEL } from '../services/data/official.js';
 
-const NAMES = { required: '系必修', elective: '系選修', general: '通識' };
+const NAMES = { required: '必修（院訂・系訂・核心必選）', elective: '選修', general: '共同必修與通識' };
 
 export function render() {
   const p = S.user;
@@ -18,6 +19,7 @@ export function render() {
       <div class="legend"><span><i class="lg-done"></i>已修 ${g.total.done}</span><span><i class="lg-doing"></i>修課中 ${g.total.doing}</span><span>還差 ${left}</span></div>
       <div class="grid grid-3" style="margin-top:16px">${g.groups.map(x => `<div><div class="row between"><span class="small">${NAMES[x.type]}</span><span class="small muted">${x.done + x.doing} / ${x.need}</span></div>${progressBar(x.done, x.doing, x.need)}</div>`).join('')}</div>
     </div>
+    ${extraCard()}
     ${progs.length ? `<div class="grid grid-3">${progs.map(pr => {
       const pp = programProgress(pr, p, S.courseMap);
       const a = Math.min(100, (pp.done / pr.need) * 100), b = Math.min(100 - a, (pp.doing / pr.need) * 100);
@@ -31,6 +33,29 @@ export function render() {
         <p class="small"><b>建議下一門</b>：${pp.next.slice(0, 3).map(c => `<button class="linklike" data-action="detail" data-id="${c.id}">${esc(c.name)}</button>`).join('、') || '無'}</p>
       </div>`;
     }).join('')}</div>` : `<div class="card">${empty('還沒選擇目標學程', '<a class="btn secondary small" href="#/me">到「我的」設定</a>')}</div>`}`;
+}
+
+// 應修科目表的其他畢業條件
+function extraCard() {
+  const x = extraRules(S.user, S.courseMap, S.catalog.graduation);
+  if (!x) return '';
+  const mark = t => t.state === 'done' ? `${esc(t.course.name)}` : `${esc(t.course.name)}（修課中）`;
+  const okGroups = x.groups.filter(g => g.taken.length).length;
+  const coreLack = Math.max(0, x.coreMin - x.coreCredits);
+  return `<div class="card" style="margin-bottom:20px">
+    <div class="row between"><h2>其他畢業條件</h2><span class="small muted">${esc(x.label || '')}</span></div>
+    <div class="grid grid-2" style="margin-top:8px">
+      <div><h3>系訂核心選修</h3>
+        <p class="small ${okGroups === 3 && !coreLack ? 'ok' : ''}">三領域已完成 ${okGroups} / 3・合計 ${x.coreCredits} / ${x.coreMin} 學分${okGroups === 3 && !coreLack ? '・已達標' : ''}</p>
+        <ul class="plain small">${x.groups.map(g => `<li><b>${CORE_GROUP_LABEL[g.group] || g.group}</b>：${g.taken.length ? g.taken.map(mark).join('、') : `<span class="muted">還沒修，可選 ${g.ids.map(id => S.courseMap[id]?.name).filter(Boolean).join('、')}</span>`}</li>`).join('')}</ul>
+      </div>
+      <div><h3>本系（GP）選修</h3>
+        <p class="small">核心選修以外的 GP 課程：${x.gpCredits} / ${x.gpNeed} 學分${x.gpCredits >= x.gpNeed ? '・已達標' : `・還差 ${x.gpNeed - x.gpCredits} 學分`}</p>
+        ${progressBar(Math.min(x.gpCredits, x.gpNeed), 0, x.gpNeed)}
+      </div>
+    </div>
+    <details style="margin-top:12px"><summary class="small">應修科目表備註</summary><ul class="small">${x.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></details>
+  </div>`;
 }
 
 export const actions = {};

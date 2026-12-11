@@ -38,6 +38,24 @@ export function graduationProgress(profile, courseMap, graduation) {
   };
 }
 
+// 應修科目表的其他畢業條件：核心選修三領域、本系（GP）選修學分
+export function extraRules(profile, courseMap, graduation) {
+  const rule = graduationRule(graduation, profile.entryYear);
+  if (!rule || !rule.core) return null;
+  const done = new Set(profile.completed || []);
+  const doing = new Set(doingIds(profile));
+  const state = id => (done.has(id) ? 'done' : doing.has(id) ? 'doing' : '');
+  const groups = Object.entries(rule.core.groups).map(([g, ids]) => {
+    const taken = ids.filter(id => state(id) && courseMap[id]);
+    return { group: g, ids, taken: taken.map(id => ({ course: courseMap[id], state: state(id) })) };
+  });
+  const coreIds = new Set(Object.values(rule.core.groups).flat());
+  const coreCredits = [...coreIds].filter(id => state(id) && courseMap[id]).reduce((s, id) => s + courseMap[id].credits, 0);
+  const gp = Object.values(courseMap).filter(c => c.type === 'elective' && /^GP/.test(c.code || '') && !coreIds.has(c.id) && state(c.id))
+    .reduce((s, c) => s + c.credits, 0);
+  return { label: rule.label, notes: rule.notes || [], coreMin: rule.core.min, coreCredits, groups, gpNeed: rule.gpElective || 0, gpCredits: gp };
+}
+
 export function programProgress(program, profile, courseMap) {
   const completed = profile.completed || [];
   const doing = doingIds(profile);

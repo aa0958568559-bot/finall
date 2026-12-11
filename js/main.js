@@ -180,6 +180,7 @@ document.addEventListener('change', async e => {
     else if (el.dataset.exTeacher !== undefined) exams.change['ex-teacher'](el);
     else if (el.dataset.adRole !== undefined) await admin.change['ad-role'](el);
     else if (el.dataset.adSem !== undefined) admin.change['ad-sem'](el);
+    else if (el.dataset.adBatch !== undefined) await admin.change['ad-batch'](el);
     else if (el.name === 'interests' && el.closest('.chip')) me.change.interests(el);
   } catch (err) { console.error(err); toast(err.message); }
 });

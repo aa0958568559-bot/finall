@@ -4,6 +4,7 @@
 import { app, SDK, BOOTSTRAP_ADMINS } from './app.js';
 import { canSee } from '../../logic/share.js';
 import { buildSeed, sampleExamPage } from '../mock/seed.js';
+import { buildOfficial } from '../data/official.js';
 const {
   getFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, addDoc,
   query, where, writeBatch, increment
@@ -308,6 +309,47 @@ export async function adminSaveOffering(u, off) {
 export async function adminDeleteOffering(u, id) { await mustAdmin(u); await deleteDoc(doc(fs, 'offerings', id)); }
 export async function adminSaveProgram(u, prog) { await mustAdmin(u); await setDoc(doc(fs, 'programs', prog.id), prog); }
 export async function adminSaveGraduation(u, year, rule) { await mustAdmin(u); await setDoc(doc(fs, 'graduation', String(year)), rule); }
+
+// 匯入地科系應修科目表（111～115 學年度）：課程、學程、各入學年度畢業門檻，以及本學年度的示範開課時段
+export async function adminImportOfficial(u) {
+  await mustAdmin(u);
+  const y = Number(String(new Date().getFullYear() - 1911 - (new Date().getMonth() < 7 ? 1 : 0)));
+  const data = buildOfficial([y]);
+  const writes = [];
+  data.courses.forEach(c => writes.push([doc(fs, 'courses', c.id), c]));
+  data.offerings.forEach(o => writes.push([doc(fs, 'offerings', o.id), o]));
+  data.programs.forEach(p => writes.push([doc(fs, 'programs', p.id), p]));
+  Object.entries(data.graduation).forEach(([yr, r]) => writes.push([doc(fs, 'graduation', yr), r]));
+  for (let i = 0; i < writes.length; i += 400) {
+    const b = writeBatch(fs);
+    writes.slice(i, i + 400).forEach(([ref, d]) => b.set(ref, d));
+    await b.commit().catch(e => { throw PERM(e); });
+  }
+  return writes.length;
+}
+
+// 批次匯入考古題（管理員）：manifest.json 描述每份考古題，圖片檔已整理成每頁一張 JPEG
+// 直接設為已公開、分享給所有已核可的人；同一個 key 重複匯入會覆蓋，不會變成兩份
+export async function adminImportExams(u, manifest, readPage, onProgress = () => {}) {
+  await mustAdmin(u);
+  const list = manifest.exams || [];
+  let done = 0;
+  for (const m of list) {
+    const id = 'batch-' + m.key;
+    const ref = doc(fs, 'exams', id);
+    await setDoc(ref, {
+      courseId: m.courseId, year: m.year ?? null, teacher: m.teacher || '', examType: m.examType, title: m.title || '',
+      share: { mode: 'all' }, pageCount: m.pages.length, uploaderUid: u, status: 'approved', viewCount: 0,
+      hasNotes: false, uploaded: true, source: 'batch', createdAt: today()
+    }).catch(e => { throw PERM(e); });
+    for (let i = 0; i < m.pages.length; i++) {
+      await setDoc(doc(fs, 'exams', id, 'pages', String(i)), { n: i, image: await readPage(m.pages[i]) });
+    }
+    await deleteDoc(doc(fs, 'aiCache', m.courseId)).catch(() => {});
+    onProgress(++done, list.length);
+  }
+  return done;
+}
 
 // 匯入示範資料（官方資料尚未建立時使用）：課程、開課、學程、畢業門檻，以及示範考古題、重點、評價
 export async function adminImportSeed(u) {
