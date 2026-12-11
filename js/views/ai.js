@@ -75,7 +75,7 @@ export function render() {
     <form data-form="ai-chat" class="row"><input name="text" class="input grow" placeholder="繼續跟 AI 說你想怎麼調整" maxlength="100" aria-label="調整要求" required><button class="btn" ${s.busy ? 'disabled' : ''}>送出</button></form>
   </div>`;
 
-  return `<div class="page-head"><div><h1>AI 選課建議</h1><p class="muted">${esc(p.semester)} 學期・目前為模擬 AI，串接後改由 Gemini 產生</p></div></div>
+  return `<div class="page-head"><div><h1>AI 選課建議</h1><p class="muted">${esc(p.semester)} 學期</p></div></div>
     <div class="split ai-split"><div>${left}</div><div>${right}${chat}</div></div>`;
 }
 

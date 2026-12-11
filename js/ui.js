@@ -61,7 +61,7 @@ export function timetable(items, blocked = [], hourH = 36) {
     return `<div class="tt-col" style="--h:${H}px;height:${(endH - startH) * H}px">${blocks.join('')}</div>`;
   });
   const hours = Array.from({ length: endH - startH + 1 }, (_, i) => startH + i);
-  return `<div class="tt-wrap"><div class="tt" style="grid-template-columns:44px repeat(${days.length}, 1fr)">
+  return `<div class="tt-wrap"><p class="tt-swipe-hint small muted">↔ 左右滑動查看完整課表</p><div class="tt" style="grid-template-columns:44px repeat(${days.length}, 1fr)">
     <div></div>${days.map(d => `<div class="tt-head">${DAY_LABEL[d]}</div>`).join('')}
     <div class="tt-hours" style="height:${(endH - startH) * H}px">${hours.map(h => `<div style="top:${(h - startH) * H}px">${h}:00</div>`).join('')}</div>
     ${cols.join('')}

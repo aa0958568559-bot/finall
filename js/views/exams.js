@@ -47,9 +47,9 @@ export function render() {
     return `${head}
       <form data-form="exam-search" class="search-big"><input name="q" class="input" placeholder="輸入課名，例如：微分方程" value="${esc(s.q)}" aria-label="搜尋課程"><button class="btn">搜尋</button></form>
       <div class="exam-course-filters" role="group" aria-label="依修課類別篩選">${examFilter.map(([key, label]) => `<button class="btn exam-filter-btn ${s.courseFilter === key ? 'secondary' : 'outline'}" data-action="ex-filter" data-v="${key}" aria-pressed="${s.courseFilter === key}">${label}</button>`).join('')}</div>
-      ${s.courseFilter !== 'all' ? '<button class="btn ghost small" data-action="ex-filter-reset">顯示全部課程</button>' : ''}
+      ${s.courseFilter !== 'all' && has.length ? '<button class="btn ghost small" data-action="ex-filter-reset">顯示全部課程</button>' : ''}
       ${has.length ? `<div class="grid grid-3">${has.map(({ c, list }) => `<button class="card course-tile" data-action="ex-course" data-id="${c.id}"><b>${esc(c.name)}</b><span class="small muted">${list.length} 份${list.some(e => e.year) ? `・最新 ${Math.max(...list.filter(e => e.year).map(e => e.year))} 學年度` : ''}</span></button>`).join('')}</div>`
-        : `<div class="card">${empty(s.courseFilter !== 'all' ? '這個篩選條件下沒有考古題' : s.q ? `找不到「${esc(s.q)}」的考古題` : '還沒有你看得到的考古題', s.courseFilter !== 'all' ? '<button class="btn secondary small" data-action="ex-filter-reset">顯示全部課程</button>' : '<button class="btn secondary small" data-action="upload-open">上傳第一份</button>')}</div>`}
+        : `<div class="card exam-empty">${empty(s.courseFilter !== 'all' ? '這個篩選條件下沒有考古題' : s.q ? `找不到「${esc(s.q)}」的考古題` : '還沒有你看得到的考古題', s.courseFilter !== 'all' ? '<button class="btn secondary small" data-action="ex-filter-reset">顯示全部課程</button>' : '<button class="btn secondary small" data-action="upload-open">上傳第一份</button>')}</div>`}
       ${s.q && byCourse.some(x => !x.list.length) ? `<p class="small muted" style="margin-top:12px">${byCourse.filter(x => !x.list.length).map(x => esc(x.c.name)).join('、')} 目前沒有考古題。</p>` : ''}`;
   }
 
