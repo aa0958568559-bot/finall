@@ -121,6 +121,37 @@ const EXTRA_1152 = [
   ['gp8016', '專題討論IV（地質組）', 'GP8016', '研究所', []],
   ['gp8018', '專題討論IV（地物組）', 'GP8018', '研究所', []]
 ];
+// 考古題庫裡有資料、但不在應修科目表裡的課（外系、大氣系、通識等；學分待確認，不會出現在開課清單）
+// [id, 課名, 分類, 建議年級, 學期, 領域標籤]
+const EXTRA_OTHER = [
+  ['climate', '氣候變遷與地球災害概論', '系選修', '大二', [2], ['大氣', '地質']],
+  ['rs', '遙測導論', '系選修', '大三', [1], ['GIS']],
+  ['coast', '海岸環境變遷', '系選修', '大三', [1], ['海洋', '地質']],
+  ['envsci', '環境科學導論', '系選修', '大二', [1], ['地質']],
+  ['envtest', '環境檢測原理', '系選修', '大二', [2], []],
+  ['dihuanjing', '地環經', '系選修', '大二', [1], []],
+  ['gis', '地理資訊系統概論', '系選修', '大二', [1], ['GIS']],
+  ['envhazard', '環境災害學', '系選修', '大三', [1], ['地質']],
+  ['proposal', '研究計畫寫作', '系選修', '大三', [1, 2], []],
+  ['admlaw', '行政法（通識）', '通識', '大三', [2], []],
+  ['atm-intro', '大氣科學概論', '大氣系課程', '大一', [2], ['大氣']],
+  ['atm-gen', '大氣科學通論', '大氣系課程', '大一', [1], ['大氣']],
+  ['atm-dyn', '大氣動力學', '大氣系課程', '大三', [1, 2], ['大氣']],
+  ['atm-thermo', '大氣熱力學', '大氣系課程', '大二', [1], ['大氣']],
+  ['atm-phys1', '大氣物理（一）', '大氣系課程', '大三', [1], ['大氣']],
+  ['atm-phys2', '大氣物理（二）雲物理', '大氣系課程', '大三', [2], ['大氣']],
+  ['atm-fluid', '流體力學（大氣系）', '大氣系課程', '大二', [2], ['大氣', '海洋']],
+  ['atm-math', '應用數學（大氣系）', '大氣系課程', '大二', [1, 2], ['大氣']],
+  ['atm-vector', '向量分析（大氣系）', '大氣系課程', '大一', [2], ['大氣']],
+  ['atm-em', '電磁學（大氣系）', '大氣系課程', '大二', [1], ['大氣']],
+  ['atm-stat', '統計學（大氣系）', '大氣系課程', '大三', [1], ['大氣']],
+  ['atm-synoptic', '天氣學', '大氣系課程', '大三', [2], ['大氣']],
+  ['atm-meas', '大氣測計', '大氣系課程', '大二', [1], ['大氣']],
+  ['physlab', '普通物理實驗', '大氣系課程', '大一', [1, 2], []],
+  ['envchem', '地球環境化學', '系選修', '大三', [1], ['地質']],
+  ['ge-engciv', '工程與文明（通識）', '通識', '大二', [1, 2], []],
+  ['ge-mathcul', '文化脈絡中的數學（通識）', '通識', '大二', [1, 2], []]
+];
 // 115-2 實際開課（依選課系統清單）：GP2032A／B、GP4088A／B 合併為一門；GP4090 為專題（II）另一課號
 const OPEN_1152 = ['vector', 'gp1017', 'gp1020', 'gp2014', 'gp2020', 'gp2032', 'gp2035', 'gp2057', 'gp2059', 'gp2065',
   'gp2067', 'gp2068', 'gp3012', 'gp3013', 'gp3015', 'gp3019', 'gp3024', 'gp3028', 'gp3034', 'gp3036', 'gp3053', 'gp3063',
@@ -129,6 +160,7 @@ const OPEN_1152 = ['vector', 'gp1017', 'gp1020', 'gp2014', 'gp2020', 'gp2032', '
   'gp5062', 'gp5069', 'gp5080', 'gp5082', 'gp5088', 'gp5089', 'gp6004', 'gp6006', 'gp6007', 'gp7001', 'gp7004', 'gp7019',
   'gp7024', 'gp7036', 'gp8009', 'gp8014', 'gp8016', 'gp8018'];
 
+export const EXTRA_COURSES = EXTRA_OTHER;
 export const CORE_GROUP_LABEL = { math: '分析數學與物理', geo: '地質', hydro: '水文與海洋' };
 
 // 各入學年度的差異
@@ -251,6 +283,10 @@ export function buildOfficial(years = [115]) {
   EXTRA_1152.forEach(([id, name, code, grade, tags]) => courses.push({
     id, name, code, credits: 0, creditsUnknown: true, type: 'elective', category: grade === '研究所' ? '研究所課程' : '系選修',
     grade, terms: [2], coreGroup: '', tags, equivalents: [], prereq: '', order: courses.length
+  }));
+  EXTRA_OTHER.forEach(([id, name, category, grade, terms, tags]) => courses.push({
+    id, name, code: '', credits: 0, creditsUnknown: true, type: category === '通識' ? 'general' : 'elective', category,
+    grade, terms, coreGroup: '', tags, equivalents: [], prereq: '', order: courses.length
   }));
   const offerings = [];
   const add = (c, i, sem) => {
