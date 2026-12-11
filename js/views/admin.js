@@ -109,10 +109,10 @@ function users() {
 }
 
 // ---------- 編輯視窗 ----------
-const DAYS = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5 };
+const DAYS = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 日: 7 };
 function parseSlots(text) {
   const out = [];
-  const re = /週([一二三四五])\s*(\d{1,2}:\d{2})\s*[-~～]\s*(\d{1,2}:\d{2})/g;
+  const re = /週([一二三四五六日])\s*(\d{1,2}:\d{2})\s*[-~～]\s*(\d{1,2}:\d{2})/g;
   let m;
   while ((m = re.exec(text))) out.push({ day: DAYS[m[1]], start: m[2].padStart(5, '0'), end: m[3].padStart(5, '0') });
   return out;

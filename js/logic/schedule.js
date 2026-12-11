@@ -1,6 +1,6 @@
 // 邏輯層：時間、學期、衝堂、抵用（純計算，不碰畫面與資料庫）
 
-export const DAY_LABEL = ['', '週一', '週二', '週三', '週四', '週五'];
+export const DAY_LABEL = ['', '週一', '週二', '週三', '週四', '週五', '週六', '週日'];
 export const TYPE_LABEL = { required: '必修', elective: '選修', general: '共同／通識' };
 export const INTERESTS = ['地震', '大氣', '海洋', '地質', '行星', 'GIS'];
 export const EVENT_TYPES = ['小考', '作業', '期中考', '期末考', '報告', '其他'];

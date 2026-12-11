@@ -49,7 +49,8 @@ export const stars = v => `<span class="stars-inline" aria-label="${v} 顆星">$
 export function timetable(items, blocked = [], hourH = 36) {
   const startH = 8, endH = 21, H = hourH;
   const top = t => ((toMin(t) - startH * 60) / 60) * H;
-  const cols = [1, 2, 3, 4, 5].map(d => {
+  const days = [1, 2, 3, 4, 5, ...[6, 7].filter(d => items.some(it => it.slots.some(s => s.day === d)) || blocked.some(u => u.day === d))];
+  const cols = days.map(d => {
     const blocks = [];
     items.forEach((it, i) => it.slots.filter(s => s.day === d).forEach(s => {
       blocks.push(`<div class="tt-block c${(it.color ?? i) % 5}" style="top:${top(s.start)}px;height:${Math.max(18, top(s.end) - top(s.start) - 2)}px" title="${esc(it.name)} ${s.start}-${s.end}"><b>${esc(it.name)}</b><span>${s.start}-${s.end}</span>${it.sub ? `<span>${esc(it.sub)}</span>` : ''}</div>`);
@@ -60,8 +61,8 @@ export function timetable(items, blocked = [], hourH = 36) {
     return `<div class="tt-col" style="--h:${H}px;height:${(endH - startH) * H}px">${blocks.join('')}</div>`;
   });
   const hours = Array.from({ length: endH - startH + 1 }, (_, i) => startH + i);
-  return `<div class="tt-wrap"><div class="tt">
-    <div></div>${[1, 2, 3, 4, 5].map(d => `<div class="tt-head">${DAY_LABEL[d]}</div>`).join('')}
+  return `<div class="tt-wrap"><div class="tt" style="grid-template-columns:44px repeat(${days.length}, 1fr)">
+    <div></div>${days.map(d => `<div class="tt-head">${DAY_LABEL[d]}</div>`).join('')}
     <div class="tt-hours" style="height:${(endH - startH) * H}px">${hours.map(h => `<div style="top:${(h - startH) * H}px">${h}:00</div>`).join('')}</div>
     ${cols.join('')}
   </div></div>`;
