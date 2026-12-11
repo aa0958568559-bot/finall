@@ -1,6 +1,6 @@
 // 模擬 AI 服務：用固定規則模擬 Gemini 的回覆
 // 12/11 換成 Firebase AI Logic（Gemini），對外的函式與回傳格式不變。
-import { conflictsFor, offeringOf, overlap, toMin, EXAM_TYPES } from '../../logic/schedule.js';
+import { conflictsFor, offeringOf, overlap, toMin } from '../../logic/schedule.js';
 
 const wait = (ms = 700) => new Promise(r => setTimeout(r, ms));
 
@@ -136,15 +136,25 @@ export async function suggestPlans({ semester, catalog, profile, prefs, ratings 
 }
 
 // ---------- 臨時抱佛腳 ----------
-export async function cramKit(courseName, exams, notes) {
+export async function cramKit(courseName, exams, notes, options = {}) {
   await wait(900);
   // 模擬：依考古題與重點的數量產生通用內容（正式版由 Gemini 讀取考卷圖片後產生）
-  const byType = EXAM_TYPES.map(t => ({ topic: `${t}常見題型`, count: exams.filter(e => e.examType === t).length, total: exams.length })).filter(x => x.count);
+  const examType = options.examType || '期中考';
+  const matched = exams.filter(e => e.examType === examType);
+  const byType = matched.length
+    ? [{ topic: `${examType}歷年常見題型`, count: matched.length, total: matched.length }]
+    : [{ topic: `依課程重點準備${examType}`, count: 0, total: 0 }];
   const noteLines = notes.flatMap(n => n.text.split(/[。！？]/).filter(Boolean)).slice(0, 6);
+  const latestHint = [...(options.messages || [])].reverse().find(m => m.role === 'user')?.text || '';
+  if (latestHint) byType.unshift({ topic: `依你補充的線索：${latestHint.slice(0, 70)}`, count: 0, total: 0 });
+  const reply = latestHint ? `收到你提供的今年考試線索。我會優先依照「${examType}」和這些補充來安排複習；線索會標示為你提供的資訊，不會算成歷年統計。` : `已依照「${examType}」整理考古題。你可以再告訴我今年老師的範圍或題型變化。`;
   return {
-    basedOn: exams.length,
-    must: byType.length ? byType : [{ topic: '目前考古題不足，先熟讀上課講義', count: 0, total: 0 }],
-    cards: noteLines.length ? noteLines.map((l, i) => [`${courseName} 重點 ${i + 1}`, l]) : [[`${courseName} 怎麼準備？`, '目前資料還不夠，等更多學長姐上傳考古題與重點後會自動更新。']],
+    basedOn: matched.length,
+    historyCount: exams.length,
+    examType,
+    reply,
+    must: byType,
+    cards: latestHint ? [[`${courseName}・${examType}今年線索`, latestHint], ...noteLines.map((l, i) => [`${courseName} 重點 ${i + 1}`, l])] : noteLines.length ? noteLines.map((l, i) => [`${courseName} 重點 ${i + 1}`, l]) : [[`${courseName} 怎麼準備？`, '目前資料還不夠，等更多學長姐上傳考古題與重點後會自動更新。']],
     quiz: [],
     generic: true
   };

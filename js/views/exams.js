@@ -7,20 +7,25 @@ import { shareText, STATUS_LABEL } from '../logic/share.js';
 import { fileToPages } from '../logic/media.js';
 import { core } from '../core.js';
 
-const st = () => S.ui.ex || (S.ui.ex = { course: '', type: '全部', teacher: '', q: '', courseFilter: 'completed', cram: false, tab: 'must', kit: null, kitFor: '', card: 0, flip: false, answers: {} });
+const st = () => S.ui.ex || (S.ui.ex = { course: '', type: '全部', teacher: '', q: '', courseFilter: 'completed', cram: false, cramStarted: false, cramType: '期中考', cramMessages: [], cramBusy: false, tab: 'must', kit: null, kitFor: '', card: 0, flip: false, answers: {} });
 const usersById = () => Object.fromEntries(S.people.map(u => [u.uid, u]));
 const yearsList = () => { const y = semYear(nowSemester()); return [y, y - 1, y - 2, y - 3, y - 4]; };
 
 export function setParams(params) {
   const s = st();
-  if (params.has('course')) { const c = params.get('course'); if (c !== s.course) { s.course = c; s.kit = null; } }
+  if (params.has('course')) {
+    const c = params.get('course');
+    if (c !== s.course) {
+      s.course = c; s.kit = null; s.kitFor = ''; s.cram = false; s.cramStarted = false;
+      s.cramType = '期中考'; s.cramMessages = []; s.cramBusy = false;
+    }
+  }
   if (params.has('cram')) s.cram = params.get('cram') === '1' && !!s.course;
   if (params.get('upload') === '1') setTimeout(openUpload, 0);
 }
 
 export function render() {
   const s = st();
-  if (s.course && s.cram && s.kitFor !== s.course) loadKit();
   const visible = S.exams.filter(e => e.status === 'approved' || e.uploaderUid === S.account.uid);
   const head = `<div class="page-head"><div><h1>考古題庫</h1><p class="muted">依學年度整理，請注意授課教授與年份，舊經驗不一定適用</p></div>
     <div class="row"><button class="btn secondary" data-action="note-open">上傳重點</button><button class="btn" data-action="upload-open">上傳考古題</button></div></div>`;
@@ -80,37 +85,73 @@ export function render() {
 // ---------- 臨時抱佛腳 ----------
 async function loadKit() {
   const s = st();
-  s.kitFor = s.course; s.kit = 'loading';
+  const courseId = s.course;
+  const examType = s.cramType;
+  const previousKit = s.kit && typeof s.kit === 'object' ? s.kit : null;
+  s.kitFor = courseId; s.kit = 'loading'; s.cramBusy = true;
+  s.card = 0; s.flip = false; s.answers = {};
+  core.render();
   try {
-    let kit = await db.getAiCache(S.account.uid, s.course);
-    if (!kit) {
-      const exams = S.exams.filter(e => e.courseId === s.course && e.status === 'approved');
-      const notes = S.notes.filter(n => n.courseId === s.course && n.status === 'approved');
-      if (!exams.length) { s.kit = 'none'; core.render(); return; }
-      // 取部分考卷圖片給 AI 讀（最多 8 頁，避免超過免費額度）
-      const images = [];
-      for (const e of exams.filter(x => x.uploaded).slice(0, 4)) {
-        try { images.push(...(await db.getExamPages(S.account.uid, e.id)).slice(0, 2)); } catch { /* 略過讀不到的 */ }
+    const exams = S.exams.filter(e => e.courseId === courseId && e.status === 'approved');
+    const notes = S.notes.filter(n => n.courseId === courseId && n.status === 'approved');
+    if (!exams.length && !notes.length) s.kit = 'none';
+    else {
+      const hasPersonalHints = s.cramMessages.some(m => m.role === 'user');
+      const cacheKey = `${courseId}__${examType}`;
+      let kit = hasPersonalHints ? null : await db.getAiCache(S.account.uid, cacheKey);
+      if (!kit || kit.examType !== examType) {
+        // 初次分析最多讀 8 頁；後續對話用已整理內容與文字線索更新，避免反覆讀取大圖片。
+        const images = [];
+        if (s.cramMessages.length <= 1) {
+          const imageSources = [...exams.filter(e => e.examType === examType), ...exams.filter(e => e.examType !== examType)];
+          for (const e of imageSources.filter(x => x.uploaded).slice(0, 4)) {
+            try { images.push(...(await db.getExamPages(S.account.uid, e.id)).slice(0, 2)); } catch { /* 略過讀不到的 */ }
+          }
+        }
+        kit = await ai.cramKit(courseName(courseId), exams, notes, images.slice(0, 8), {
+          examType, messages: s.cramMessages, previousKit
+        });
+        // 只共用沒有個人對話線索的基礎整理，避免把當年度個人資訊提供給其他使用者。
+        if (!hasPersonalHints) await db.saveAiCache(S.account.uid, cacheKey, kit);
       }
-      kit = await ai.cramKit(courseName(s.course), exams, notes, images.slice(0, 8));
-      await db.saveAiCache(S.account.uid, s.course, kit);
+      if (S.ui.ex !== s || s.course !== courseId || s.cramType !== examType) return;
+      s.kit = kit;
+      if (kit.reply) s.cramMessages.push({ role: 'ai', text: kit.reply });
     }
-    s.kit = kit; s.card = 0; s.flip = false; s.answers = {};
   } catch { s.kit = 'error'; }
+  finally { s.cramBusy = false; }
   if (S.ui.ex === s && location.hash.startsWith('#/exams')) core.render();
+}
+
+function cramConversation(s, interactive = true) {
+  return `<div class="card cram-conversation">
+    <h3>跟 AI 說明今年的考試變化</h3>
+    <p class="small muted">可以補充今年老師會考的主題、範圍或題型；AI 會依照新線索更新必考清單、速記卡和快問快答。</p>
+    <div class="chat cram-chat-log" aria-live="polite">${s.cramMessages.map(m => `<div class="bubble ${m.role === 'user' ? 'me' : 'ai'}">${esc(m.text)}</div>`).join('')}${s.cramBusy ? '<div class="bubble ai">我正在依照這些線索更新複習內容…</div>' : ''}</div>
+    ${interactive ? `<form data-form="cram-chat" class="row cram-chat-form"><textarea name="message" class="input grow" rows="2" maxlength="500" placeholder="例如：老師說期中考會有兩題剖面圖判讀" aria-label="告訴 AI 今年考試的線索" required ${s.cramBusy ? 'disabled' : ''}></textarea><button class="btn" ${s.cramBusy ? 'disabled' : ''}>送出</button></form>` : ''}
+  </div>`;
 }
 
 function cramCard() {
   const s = st();
   if (!s.cram) return `<div class="card hero"><h2>🔥 臨時抱佛腳</h2><p>AI 會讀這門課的歷年考古題與學長姐重點，整理成必考清單、速記卡與快問快答。</p><button class="btn" data-action="cram-open">開始臨時抱佛腳</button></div>`;
+  if (!s.cramStarted) return `<div class="card hero">
+    <div class="row between"><h2>🔥 開始臨時抱佛腳</h2><button class="btn ghost small" data-action="cram-close">收起</button></div>
+    <p class="small muted">先選這次要準備的考試。若今年老師、範圍或題型有變動，可以先告訴 AI，之後也能在對話中繼續補充。</p>
+    <form data-form="cram-start">
+      <div class="field"><label for="cram-type">這次要準備</label><select id="cram-type" name="examType" class="input">${['小考', '期中考', '期末考'].map(t => `<option ${s.cramType === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="field"><label for="cram-hint">今年的考試線索（選填）</label><textarea id="cram-hint" name="hint" class="input" rows="3" maxlength="500" placeholder="例如：今年換老師了，期中會考板塊邊界判讀，題型以圖表題和簡答題為主"></textarea></div>
+      <button class="btn block">開始分析與對話</button>
+    </form>
+  </div>`;
   const k = s.kit;
-  if (!k || k === 'loading') return `<div class="card hero">${empty('AI 正在分析歷年考題…')}</div>`;
-  if (k === 'none') return `<div class="card hero">${empty('這門課還沒有公開的考古題，AI 沒有資料可以分析。')}</div>`;
-  if (k === 'error') return `<div class="card hero">${empty('AI 暫時沒有回應', '<button class="btn secondary small" data-action="cram-retry">再試一次</button>')}</div>`;
+  if (!k || k === 'loading') return `<div class="card hero">${empty('AI 正在分析歷年考題…')}</div>${cramConversation(s, false)}`;
+  if (k === 'none') return `<div class="card hero">${empty('這門課還沒有公開考古題或學長姐重點，暫時沒有資料可以分析。', '<button class="btn secondary small" data-action="cram-reset">返回設定</button>')}</div>`;
+  if (k === 'error') return `<div class="card hero">${empty('AI 暫時沒有回應', '<button class="btn secondary small" data-action="cram-retry">再試一次</button>')}</div>${cramConversation(s, false)}`;
   const tabs = [['must', '必考清單'], ['cards', '速記卡'], ['quiz', '快問快答']];
   let body = '';
   if (s.tab === 'must') {
-    body = `<ol class="must">${k.must.map(m => `<li><span class="grow">${esc(m.topic)}</span><span class="small muted">${m.total ? `${m.total} 份考 ${m.count} 次` : ''}</span><span class="bar"><i style="width:${m.total ? (m.count / m.total) * 100 : 0}%"></i></span></li>`).join('')}</ol>
+    body = `<ol class="must">${k.must.map(m => `<li><span class="grow">${esc(m.topic)}</span><span class="small muted">${m.total && m.count ? `${m.total} 份考 ${m.count} 次` : ''}</span>${m.total && m.count ? `<span class="bar"><i style="width:${Math.min(100, (m.count / m.total) * 100)}%"></i></span>` : ''}</li>`).join('')}</ol>
       <button class="btn block" data-action="cram-tab" data-v="cards">開始翻速記卡</button>`;
   } else if (s.tab === 'cards') {
     const [front, back] = k.cards[s.card];
@@ -131,11 +172,11 @@ function cramCard() {
     }
   }
   return `<div class="card hero">
-    <div class="row between"><h2>🔥 臨時抱佛腳</h2><button class="btn ghost small" data-action="cram-close">收起</button></div>
-    <p class="small muted">AI 已分析 ${k.basedOn} 份歷年考題${k.generic ? '（資料較少，內容較簡略）' : ''}</p>
+    <div class="row between"><h2>🔥 臨時抱佛腳・${esc(s.cramType)}</h2><div class="row"><button class="btn ghost small" data-action="cram-reset" ${s.cramBusy ? 'disabled' : ''}>重新設定</button><button class="btn ghost small" data-action="cram-close">收起</button></div></div>
+    <p class="small muted">AI 參考 ${k.historyCount ?? k.basedOn} 份歷年考題，其中 ${k.basedOn} 份是${esc(s.cramType)}。同學提供的年度線索會用來調整本次複習，不會當成歷年統計。${k.generic ? '（資料較少，內容較簡略）' : ''}</p>
     <div class="tabs">${tabs.map(([v, l]) => `<button class="tab ${s.tab === v ? 'on' : ''}" data-action="cram-tab" data-v="${v}">${l}</button>`).join('')}</div>
     ${body}
-  </div>`;
+  </div>${cramConversation(s)}`;
 }
 
 // ---------- 檢視考古題 ----------
@@ -249,7 +290,8 @@ export const actions = {
   'ex-view'(el) { viewExam(el.dataset.id); },
   'cram-open'() { st().cram = true; core.render(); },
   'cram-close'() { st().cram = false; core.render(); },
-  'cram-retry'() { st().kitFor = ''; core.render(); },
+  async 'cram-retry'() { await loadKit(); },
+  'cram-reset'() { const s = st(); s.cramStarted = false; s.cramMessages = []; s.kit = null; s.kitFor = ''; core.render(); },
   'cram-tab'(el) { st().tab = el.dataset.v; core.render(); },
   'card-flip'() { st().flip = !st().flip; core.render(); },
   'card-move'(el) { const s = st(); s.card += Number(el.dataset.d); s.flip = false; core.render(); },
@@ -262,6 +304,21 @@ export const actions = {
 
 export const forms = {
   'exam-search'(fd) { st().q = fd.get('q').trim(); core.render(); },
+  async 'cram-start'(fd) {
+    const s = st();
+    s.cramType = ['小考', '期中考', '期末考'].includes(fd.get('examType')) ? fd.get('examType') : '期中考';
+    const hint = fd.get('hint').trim();
+    s.cramMessages = hint ? [{ role: 'user', text: `今年的考試線索：${hint}` }] : [];
+    s.cramStarted = true;
+    await loadKit();
+  },
+  async 'cram-chat'(fd) {
+    const s = st();
+    const message = fd.get('message').trim();
+    if (!message || s.cramBusy) return;
+    s.cramMessages.push({ role: 'user', text: message });
+    await loadKit();
+  },
   async upload(fd) {
     const share = readShare(fd);
     if (!share) { toast('請勾選要分享的入學年度或對象'); return; }
