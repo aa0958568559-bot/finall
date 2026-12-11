@@ -245,6 +245,14 @@ const PROGRAMS = [...MODULES,
 
 // 115-2 實際上課時段（依選課系統課表截圖）：'星期:節次'，節次 1–9、Z、A、B；每節 50 分鐘
 const PERIOD = { 1: '08:00', 2: '09:00', 3: '10:00', 4: '11:00', Z: '12:00', 5: '13:00', 6: '14:00', 7: '15:00', 8: '16:00', 9: '17:00', A: '18:00', B: '19:00' };
+// 115-2 授課教師與教室（依選課系統課表截圖第 2 頁；其餘課程待補）
+const INFO_1152 = {
+  gp5069: ['林慶仁', 'S-218-1'], gp5080: ['柯士達', 'S-118'], gp5082: ['柯士達', 'S-118'], gp5088: ['郭力維', 'S-215-1'],
+  gp5089: ['張文和', 'S-114'], gp6004: ['陳致同、郭俊翔', 'S-118'], gp6006: ['陳伯飛、葉一慶', 'S-215-1'], gp6007: ['陳浩維', 'S-218'],
+  gp7001: ['詹忠翰、莊佩涓、張文和', 'S-135'], gp7004: ['張午龍', 'S-218'], gp7019: ['林彥宇', 'S-118'], gp7024: ['', 'S-112'],
+  gp7036: ['郭俊翔', 'S-218'], gp8009: ['張午龍', 'S-118'], gp8014: ['', 'S-116'], gp8016: ['張文和、佐竹健治', 'S-218-1'],
+  gp8018: ['莊佩涓', 'S-135']
+};
 const REAL_1152 = {
   gp7024: '1:12', gp3034: '1:2 2:56', gp3088: '1:345', gp5089: '1:34', gp4024: '1:34 3:2', gp3085: '1:567', gp5028: '1:5',
   gp5088: '1:56', gp5060: '1:56', gp5041: '1:678', gp6007: '1:67', gp1020: '1:7', gp5069: '1:789', gp2035: '1:8 5:67',
@@ -292,7 +300,7 @@ export function buildOfficial(years = [115]) {
   const add = (c, i, sem) => {
     const real = sem === '115-2' && REAL_1152[c.id];
     offerings.push(real
-      ? { id: `${c.id}@${sem}`, courseId: c.id, semester: sem, teacher: '待公告', room: '', slots: realSlots(real), demo: false }
+      ? { id: `${c.id}@${sem}`, courseId: c.id, semester: sem, teacher: (INFO_1152[c.id] && INFO_1152[c.id][0]) || '待公告', room: INFO_1152[c.id] ? INFO_1152[c.id][1] : '', slots: realSlots(real), demo: false }
       : { id: `${c.id}@${sem}`, courseId: c.id, semester: sem, teacher: '待公告', room: '', slots: demoSlots(i, c.credits || 2), demo: true });
   };
   years.forEach(y => {
