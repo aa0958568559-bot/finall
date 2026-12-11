@@ -15,12 +15,12 @@ export const firebaseConfig = {
 // 第一位管理員：用這個 Gmail 第一次登入時自動成為管理員（安全規則裡也寫了同一個信箱）
 export const BOOTSTRAP_ADMINS = ['aa0958568559@gmail.com'];
 
-// App Check（reCAPTCHA v3 網站金鑰，公開值）：保護 Gemini 額度不被盜用
-export const RECAPTCHA_SITE_KEY = '';
+// App Check（reCAPTCHA／Fraud Defense 網站金鑰，公開值）：保護 Gemini 額度不被盜用
+export const RECAPTCHA_SITE_KEY = '6Lc1zkQuAAAAAAivaBrx6RgTB4YRlx9V_tQNEn9n';
 
 export const app = initializeApp(firebaseConfig);
 
 if (RECAPTCHA_SITE_KEY) {
-  const { initializeAppCheck, ReCaptchaV3Provider } = await import(`${SDK}/firebase-app-check.js`);
-  initializeAppCheck(app, { provider: new ReCaptchaV3Provider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
+  const { initializeAppCheck, ReCaptchaEnterpriseProvider } = await import(`${SDK}/firebase-app-check.js`);
+  initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
 }
