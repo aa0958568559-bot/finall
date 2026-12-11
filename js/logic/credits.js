@@ -27,7 +27,8 @@ export function graduationRule(graduation, entryYear) {
 const doingIds = p => (p.mode === 'semester' ? (p.plan || []).filter(id => !(p.completed || []).includes(id)) : []);
 
 export function graduationProgress(profile, courseMap, graduation) {
-  const rule = graduationRule(graduation, profile.entryYear);
+  // 管理員還沒建立畢業門檻時，以 0 顯示，畫面不會壞掉
+  const rule = graduationRule(graduation, profile.entryYear) || { total: 0, groups: { required: 0, elective: 0, general: 0 } };
   const done = countable(profile.completed || [], courseMap);
   const doing = countable(doingIds(profile), courseMap).filter(c => !done.some(d => (d.equivalents || []).includes(c.id)));
   const sum = (list, type) => list.filter(c => !type || c.type === type).reduce((s, c) => s + c.credits, 0);
