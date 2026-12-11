@@ -30,7 +30,7 @@ export function render() {
       <div class="card">
         <h2>已修課程</h2>
         <form data-form="completed">
-          <div class="two-col" style="margin:8px 0 16px">${S.catalog.courses.map(c => `<label class="row small check"><input type="checkbox" name="completed" value="${c.id}" ${(p.completed || []).includes(c.id) ? 'checked' : ''}> ${esc(c.name)}（${TYPE_LABEL[c.type]}・${c.credits}）</label>`).join('')}</div>
+          <div class="two-col" style="margin:8px 0 16px">${S.catalog.courses.map(c => `<label class="row small check"><input type="checkbox" name="completed" value="${c.id}" ${(p.completed || []).includes(c.id) ? 'checked' : ''}> ${esc(c.name)}（${TYPE_LABEL[c.type]}・${c.creditsUnknown ? '學分待確認' : c.credits}）</label>`).join('')}</div>
           <button class="btn">儲存</button>
         </form>
       </div>

@@ -87,7 +87,7 @@ export function onboard() {
       <div class="option-grid">${S.catalog.programs.map(p => `<button class="option ${o.programs.includes(p.id) ? 'on' : ''}" data-action="ob-toggle" data-k="programs" data-v="${p.id}" aria-pressed="${o.programs.includes(p.id)}"><b>${esc(p.name)}</b><span class="muted small">${p.kind}・需 ${p.need} 學分</span></button>`).join('')}</div>`;
   } else {
     body = `<h2>你已經修過哪些課？</h2><p class="muted small">勾選已經修完並及格的課，系統才算得出你還差多少學分。</p>
-      <div class="option-grid">${S.catalog.courses.map(c => `<button class="option ${o.completed.includes(c.id) ? 'on' : ''}" data-action="ob-toggle" data-k="completed" data-v="${c.id}" aria-pressed="${o.completed.includes(c.id)}"><b>${esc(c.name)}</b><span class="muted small">${TYPE_LABEL[c.type]}・${c.credits} 學分</span></button>`).join('')}</div>`;
+      <div class="option-grid">${S.catalog.courses.map(c => `<button class="option ${o.completed.includes(c.id) ? 'on' : ''}" data-action="ob-toggle" data-k="completed" data-v="${c.id}" aria-pressed="${o.completed.includes(c.id)}"><b>${esc(c.name)}</b><span class="muted small">${TYPE_LABEL[c.type]}・${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}</span></button>`).join('')}</div>`;
   }
   return `<div class="onboard"><div class="onboard-card">
     <h1>嗨，歡迎加入！花 30 秒設定一下吧</h1>

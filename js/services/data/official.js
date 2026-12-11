@@ -78,9 +78,56 @@ const C = [
   ['gp5052', '海洋地質與地球物理資料解釋', 'GP5052', 3, 'elective', '領域專長選修', '大四', [2], '', ['海洋'], []],
   // 不在應修科目表內、但有考古題的課程（外系或研究所開課）
   ['chem', '普通化學', '', 3, 'elective', '外系課程', '大一', [1, 2], '', [], []],
-  ['vector', '向量分析', '', 3, 'elective', '外系課程', '大一', [2], '', [], []],
+  ['vector', '向量分析', 'GP1014', 3, 'elective', '系選修', '大一', [2], '', [], []],
   ['basin', '盆地分析', '', 3, 'elective', '研究所課程', '大四', [1], '', ['地質'], []]
 ];
+
+// 115-2 選課系統列出的 GP 課程中，上面還沒有的課（學分尚未確認，creditsUnknown 標示「學分待確認」）
+// [id, 課名, 課號, 建議年級, 領域標籤]
+const EXTRA_1152 = [
+  ['gp2067', '全球生物地球化學循環概論', 'GP2067', '大二', ['海洋', '大氣']],
+  ['gp2068', '冰雪圈', 'GP2068', '大二', ['大氣']],
+  ['gp3028', '環境地球物理實務', 'GP3028', '大三', ['地震']],
+  ['gp3036', '第四紀地質與全球暖化', 'GP3036', '大三', ['地質', '大氣']],
+  ['gp3063', '大地測量學', 'GP3063', '大三', ['GIS']],
+  ['gp3088', '環境地球科學', 'GP3088', '大三', ['地質']],
+  ['gp5012', '專題討論I（地質組）', 'GP5012', '研究所', []],
+  ['gp5014', '電磁波測勘學', 'GP5014', '研究所', ['地震']],
+  ['gp5022', '專題討論I（地物組）', 'GP5022', '研究所', []],
+  ['gp5023', '台灣地體構造物理學', 'GP5023', '研究所', ['地震', '地質']],
+  ['gp5024', '環境資料科學', 'GP5024', '研究所', ['GIS']],
+  ['gp5026', '沉積物地球化學', 'GP5026', '研究所', ['地質']],
+  ['gp5028', '岩石物理學', 'GP5028', '研究所', ['地質', '地震']],
+  ['gp5034', '井測於能源與新能源的應用', 'GP5034', '研究所', ['地質']],
+  ['gp5039', '地理空間視覺化：地球科學中圖形和地圖的進階軟體應用', 'GP5039', '研究所', ['GIS']],
+  ['gp5041', '沉積盆地與地體構造', 'GP5041', '研究所', ['地質']],
+  ['gp5043', '海嘯危害與風險機率分析', 'GP5043', '研究所', ['地震', '海洋']],
+  ['gp5058', '攝影測量、無人機資料收集處理與分析', 'GP5058', '研究所', ['GIS']],
+  ['gp5060', '火山地震學', 'GP5060', '研究所', ['地震']],
+  ['gp5062', '石油能源', 'GP5062', '研究所', ['地質']],
+  ['gp5069', '地球物理儀器學', 'GP5069', '研究所', ['地震']],
+  ['gp5080', '地球科學數值應用', 'GP5080', '研究所', []],
+  ['gp5082', '應用數值方法', 'GP5082', '研究所', []],
+  ['gp5088', '儀器分析', 'GP5088', '研究所', ['地質']],
+  ['gp5089', '山脈和斷層系統的變形', 'GP5089', '研究所', ['地質', '地震']],
+  ['gp6004', '專題討論II（地質組）', 'GP6004', '研究所', []],
+  ['gp6006', '專題討論II（地物組）', 'GP6006', '研究所', []],
+  ['gp6007', '陣列地震學', 'GP6007', '研究所', ['地震']],
+  ['gp7001', '專題演講', 'GP7001', '研究所', []],
+  ['gp7004', '專題討論III', 'GP7004', '研究所', []],
+  ['gp7019', '震源力學', 'GP7019', '研究所', ['地震']],
+  ['gp7024', '碩士班專題研究II', 'GP7024', '研究所', []],
+  ['gp8014', '博士班專題研究II', 'GP8014', '研究所', []],
+  ['gp8016', '專題討論IV（地質組）', 'GP8016', '研究所', []],
+  ['gp8018', '專題討論IV（地物組）', 'GP8018', '研究所', []]
+];
+// 115-2 實際開課（依選課系統清單）：GP2032A／B、GP4088A／B 合併為一門；GP4090 為專題（II）另一課號
+const OPEN_1152 = ['vector', 'gp1017', 'gp1020', 'gp2014', 'gp2020', 'gp2032', 'gp2035', 'gp2057', 'gp2059', 'gp2065',
+  'gp2067', 'gp2068', 'gp3012', 'gp3013', 'gp3015', 'gp3019', 'gp3024', 'gp3028', 'gp3034', 'gp3036', 'gp3053', 'gp3063',
+  'gp3072', 'gp3085', 'gp3088', 'gp3096', 'gp4010', 'gp4024', 'gp4070', 'gp4088', 'gp5008', 'gp5012', 'gp5014', 'gp5022',
+  'gp5023', 'gp5024', 'gp5026', 'gp5028', 'gp5032', 'gp5034', 'gp5039', 'gp5041', 'gp5043', 'gp5052', 'gp5058', 'gp5060',
+  'gp5062', 'gp5069', 'gp5080', 'gp5082', 'gp5088', 'gp5089', 'gp6004', 'gp6006', 'gp6007', 'gp7001', 'gp7004', 'gp7019',
+  'gp7024', 'gp7036', 'gp8009', 'gp8014', 'gp8016', 'gp8018'];
 
 export const CORE_GROUP_LABEL = { math: '分析數學與物理', geo: '地質', hydro: '水文與海洋' };
 
@@ -177,11 +224,19 @@ function demoSlots(i, credits) {
 export function buildOfficial(years = [115]) {
   const courses = C.map(([id, name, code, credits, type, category, grade, terms, coreGroup, tags, equivalents], i) =>
     ({ id, name, code, credits, type, category, grade, terms, coreGroup, tags, equivalents, prereq: '', order: i }));
+  EXTRA_1152.forEach(([id, name, code, grade, tags]) => courses.push({
+    id, name, code, credits: 0, creditsUnknown: true, type: 'elective', category: grade === '研究所' ? '研究所課程' : '系選修',
+    grade, terms: [2], coreGroup: '', tags, equivalents: [], prereq: '', order: courses.length
+  }));
   const offerings = [];
-  years.forEach(y => [1, 2].forEach(t => courses.forEach((c, i) => {
-    if (!c.terms.includes(t) || c.category === '共同必修') return;
-    offerings.push({ id: `${c.id}@${y}-${t}`, courseId: c.id, semester: `${y}-${t}`, teacher: '待公告', room: '', slots: demoSlots(i, c.credits), demo: true });
-  })));
+  const add = (c, i, sem) => offerings.push({ id: `${c.id}@${sem}`, courseId: c.id, semester: sem, teacher: '待公告', room: '', slots: demoSlots(i, c.credits || 2), demo: true });
+  years.forEach(y => {
+    // 上學期：依應修科目表的建議學期
+    courses.forEach((c, i) => { if (c.terms.includes(1) && c.category !== '共同必修' && !c.creditsUnknown) add(c, i, `${y}-1`); });
+    // 下學期：115-2 依選課系統的實際開課清單，其他年度依建議學期
+    if (y === 115) courses.forEach((c, i) => { if (OPEN_1152.includes(c.id)) add(c, i, `${y}-2`); });
+    else courses.forEach((c, i) => { if (c.terms.includes(2) && c.category !== '共同必修' && !c.creditsUnknown) add(c, i, `${y}-2`); });
+  });
   const graduation = Object.fromEntries(Object.keys(VERSIONS).map(y => [y, graduationFor(Number(y))]));
   return { courses, offerings, programs: PROGRAMS.map((p, i) => ({ ...p, order: i })), graduation };
 }

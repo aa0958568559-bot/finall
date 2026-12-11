@@ -75,7 +75,7 @@ function data() {
   const offs = S.catalog.offerings.filter(o => o.semester === a.sem);
   return `<div class="grid">
     <div class="card"><div class="card-head"><h2>課程</h2><button class="btn secondary small" data-action="ad-course-edit" data-id="">新增課程</button></div>
-      <ul class="list">${S.catalog.courses.map(c => `<li class="list-item"><div class="grow"><b>${esc(c.name)}</b><div class="small muted">${c.credits} 學分・${TYPE_LABEL[c.type]}・建議 ${esc(c.grade)}${c.equivalents.length ? '・可抵用 ' + c.equivalents.map(courseName).join('、') : ''}</div></div><button class="btn ghost small" data-action="ad-course-edit" data-id="${c.id}">編輯</button></li>`).join('')}</ul></div>
+      <ul class="list">${S.catalog.courses.map(c => `<li class="list-item"><div class="grow"><b>${esc(c.name)}</b><div class="small muted">${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}・${TYPE_LABEL[c.type]}・建議 ${esc(c.grade)}${c.equivalents.length ? '・可抵用 ' + c.equivalents.map(courseName).join('、') : ''}</div></div><button class="btn ghost small" data-action="ad-course-edit" data-id="${c.id}">編輯</button></li>`).join('')}</ul></div>
     <div class="card"><div class="card-head"><h2>各學期開課</h2><select class="input small-input" data-ad-sem aria-label="選擇學期">${sems.map(s => `<option ${s === a.sem ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
       <ul class="list">${offs.map(o => `<li class="list-item"><div class="grow"><b>${esc(courseName(o.courseId))}</b><div class="small muted">${esc(o.teacher)}・${slotsText(o.slots)}${o.room ? '・' + esc(o.room) : ''}</div></div><button class="btn ghost small" data-action="ad-off-edit" data-id="${o.id}">編輯</button><button class="btn ghost small" data-action="ad-off-del" data-id="${o.id}">刪除</button></li>`).join('') || '<li class="empty">這學期還沒有開課資料</li>'}</ul>
       <button class="btn secondary small" style="margin-top:12px" data-action="ad-off-edit" data-id="">新增 ${a.sem} 開課</button></div>
@@ -221,7 +221,7 @@ export const forms = {
   async 'ad-course'(fd, form) {
     const id = form.dataset.id || fd.get('id').trim();
     if (!form.dataset.id && S.courseMap[id]) { toast('課程代碼已存在'); return; }
-    await db.adminSaveCourse(uid(), { ...(S.courseMap[id] || { tags: [], terms: [1, 2] }), id, name: fd.get('name').trim(), credits: Number(fd.get('credits')), type: fd.get('type'), grade: fd.get('grade').trim(), prereq: fd.get('prereq').trim(), equivalents: fd.getAll('equivalents') });
+    await db.adminSaveCourse(uid(), { ...(S.courseMap[id] || { tags: [], terms: [1, 2] }), id, name: fd.get('name').trim(), credits: Number(fd.get('credits')), creditsUnknown: false, type: fd.get('type'), grade: fd.get('grade').trim(), prereq: fd.get('prereq').trim(), equivalents: fd.getAll('equivalents') });
     closeModal(); toast('已儲存課程'); await reload();
   },
   async 'ad-offering'(fd) {

@@ -320,9 +320,13 @@ export async function adminImportOfficial(u) {
   data.offerings.forEach(o => writes.push([doc(fs, 'offerings', o.id), o]));
   data.programs.forEach(p => writes.push([doc(fs, 'programs', p.id), p]));
   Object.entries(data.graduation).forEach(([yr, r]) => writes.push([doc(fs, 'graduation', yr), r]));
+  // 舊的示範開課時段（這次清單裡沒有的）一併刪除；管理員自己建立的開課資料不動
+  const keep = new Set(data.offerings.map(o => o.id));
+  const stale = (await getDocs(collection(fs, 'offerings'))).docs.filter(d => d.data().demo && !keep.has(d.id));
+  stale.forEach(d => writes.push([d.ref, null]));
   for (let i = 0; i < writes.length; i += 400) {
     const b = writeBatch(fs);
-    writes.slice(i, i + 400).forEach(([ref, d]) => b.set(ref, d));
+    writes.slice(i, i + 400).forEach(([ref, d]) => (d === null ? b.delete(ref) : b.set(ref, d)));
     await b.commit().catch(e => { throw PERM(e); });
   }
   return writes.length;

@@ -44,7 +44,7 @@ export function render() {
     return `<div class="course ${inPlan ? 'in-plan' : ''} ${done ? 'done' : ''}">
       <div class="grow">
         <div class="row between"><h3><button class="linklike" data-action="detail" data-id="${c.id}">${esc(c.name)}</button></h3>${r ? `<span class="rating">★ ${r.overall}</span>` : '<span class="small muted">評價未滿 3 筆</span>'}</div>
-        <div class="meta">${c.credits} 學分・${TYPE_LABEL[c.type]}・${esc(o.teacher)}・${slotsText(o.slots)}</div>
+        <div class="meta">${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}・${TYPE_LABEL[c.type]}・${esc(o.teacher)}・${slotsText(o.slots)}</div>
         <div class="tags">
           ${progs.length ? `<span class="tag green">可同時滿足 ${progs.length} 個學程</span>` : ''}
           ${myProgs.map((pr, i) => `<span class="tag p${i % 3}">${esc(pr.name)}</span>`).join('')}

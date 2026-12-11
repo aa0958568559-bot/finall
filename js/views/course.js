@@ -60,7 +60,7 @@ export function openCourse(id, tab = 'info') {
     ${pub.length || mine.length ? `<ul class="plain">${[...mine, ...pub].sort((a, b) => b.year - a.year).map(reviewLine).join('')}</ul>` : '<p class="small muted">還沒有評價，修過的話來寫第一筆吧。</p>'}`;
 
   openModal(`${modalHead(c.name)}
-    <p class="muted" style="margin-top:-8px">${c.credits} 學分・${TYPE_LABEL[c.type]}${off ? `・${p.semester} ${esc(off.teacher)}・${slotsText(off.slots)}${off.room ? '・' + esc(off.room) : ''}` : `・${p.semester} 未開課`}</p>
+    <p class="muted" style="margin-top:-8px">${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}・${TYPE_LABEL[c.type]}${off ? `・${p.semester} ${esc(off.teacher)}・${slotsText(off.slots)}${off.room ? '・' + esc(off.room) : ''}` : `・${p.semester} 未開課`}</p>
     <div class="tabs"><button class="tab ${tab === 'info' ? 'on' : ''}" data-action="detail" data-id="${id}" data-tab="info">課程資訊</button><button class="tab ${tab === 'review' ? 'on' : ''}" data-action="detail" data-id="${id}" data-tab="review">寫評價</button></div>
     ${body}
     ${tab === 'info' ? `<div class="row" style="margin-top:16px">${done ? '<span class="tag green">你已修過</span>' : off ? `<button class="btn" data-action="detail-toggle" data-id="${id}">${inPlan ? '移出課表' : '加入課表'}</button>` : ''}</div>` : ''}`, true);
