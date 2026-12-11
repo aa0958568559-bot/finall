@@ -30,7 +30,7 @@ function overview() {
   const o = A().ov;
   const tile = (n, l, tab) => `<a class="card stat" href="#/admin?tab=${tab}"><b>${n}</b><span>${l}</span></a>`;
   const canImport = !!db.adminImportOfficial;
-  const seed = canImport && o.catalogEmpty ? `<div class="card hero" style="margin-bottom:20px"><h2>還沒有官方資料</h2><p>匯入地科系 111～115 學年度入學適用的應修科目表：課程、學分、必選修類別、核心選修領域、各入學年度畢業門檻與學程。各學期上課時段學校尚未公告，會先放示範時段（教授標示「待公告」），之後到「官方資料」修改。</p><button class="btn" data-action="ad-official">匯入應修科目表</button></div>` : '';
+  const seed = !canImport ? '' : !o.catalogEmpty ? `<div class="card" style="margin-bottom:20px"><div class="row between"><div><h2>應修科目表與領域專長</h2><p class="small muted">已匯入。科目表或領域專長模組有更新時，可以重新匯入（會覆蓋同名課程與學程，不影響考古題、評價與使用者資料）。</p></div><button class="btn secondary" data-action="ad-official">重新匯入</button></div></div>` : `<div class="card hero" style="margin-bottom:20px"><h2>還沒有官方資料</h2><p>匯入地科系 111～115 學年度入學適用的應修科目表：課程、學分、必選修類別、核心選修領域、各入學年度畢業門檻與學程。各學期上課時段學校尚未公告，會先放示範時段（教授標示「待公告」），之後到「官方資料」修改。</p><button class="btn" data-action="ad-official">匯入應修科目表</button></div>`;
   const batch = canImport ? `<div class="card" style="margin-bottom:20px"><h2>批次匯入考古題</h2><p class="small muted">選擇整理好的資料夾裡「全部」檔案（manifest.json 與所有圖片，可用 Ctrl＋A 全選）。匯入的考古題會直接公開給所有已核可的同學；同一份重複匯入會覆蓋，不會重複。</p>
       <label class="btn secondary">選擇檔案<input type="file" multiple accept=".json,.jpg,.jpeg,image/jpeg,application/json" data-ad-batch hidden></label>
       <p class="small" id="batch-progress" aria-live="polite"></p></div>` : '';
@@ -165,7 +165,7 @@ async function reload() { await preload(new URLSearchParams()); await refresh.ca
 
 export const actions = {
   async 'ad-official'(el) {
-    if (!confirm('要匯入地科系 111～115 學年度應修科目表嗎？（課程、畢業門檻、學程，以及示範開課時段）')) return;
+    if (!confirm('要匯入（或更新）地科系 111～115 學年度應修科目表與領域專長模組嗎？（課程、畢業門檻、學程，以及示範開課時段）')) return;
     el.disabled = true; el.textContent = '匯入中…';
     const n = await db.adminImportOfficial(uid());
     await refresh.catalog();
