@@ -75,7 +75,12 @@ async function loadKit() {
       const exams = S.exams.filter(e => e.courseId === s.course && e.status === 'approved');
       const notes = S.notes.filter(n => n.courseId === s.course && n.status === 'approved');
       if (!exams.length) { s.kit = 'none'; core.render(); return; }
-      kit = await ai.cramKit(courseName(s.course), exams, notes);
+      // 取部分考卷圖片給 AI 讀（最多 8 頁，避免超過免費額度）
+      const images = [];
+      for (const e of exams.filter(x => x.uploaded).slice(0, 4)) {
+        try { images.push(...(await db.getExamPages(S.account.uid, e.id)).slice(0, 2)); } catch { /* 略過讀不到的 */ }
+      }
+      kit = await ai.cramKit(courseName(s.course), exams, notes, images.slice(0, 8));
       await db.saveAiCache(S.account.uid, s.course, kit);
     }
     s.kit = kit; s.card = 0; s.flip = false; s.answers = {};
@@ -200,7 +205,8 @@ async function handleFiles(files) {
   // 全部處理完才重畫一次，避免使用者正在修改的欄位被覆蓋
   await Promise.all(up.items.slice(start).map(async it => {
     try {
-      const [pages, meta] = await Promise.all([fileToPages(it.file), ai.classifyUpload(it.file.name, S.catalog)]);
+      const pages = await fileToPages(it.file);
+      const meta = await ai.classifyUpload(it.file.name, S.catalog, pages[0]);   // AI 讀檔名與第一頁判斷分類
       it.pages = pages; it.meta = meta;
     } catch (e) { it.error = /import|fetch|module/i.test(e.message) ? 'PDF 轉換工具載入失敗，請確認網路連線' : e.message; }
   }));

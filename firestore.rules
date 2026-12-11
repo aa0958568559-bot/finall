@@ -1,0 +1,162 @@
+rules_version = '2';
+// 中央地科順起來｜Firestore 安全規則
+// 權限一律在這裡由後端強制執行，不靠前端隱藏按鈕。
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- 共用函式 ----------
+    function signedIn() { return request.auth != null; }
+    function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
+    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function me() { return get(userPath(request.auth.uid)).data; }
+    function isApproved() { return signedIn() && exists(userPath(request.auth.uid)) && me().status == 'approved'; }
+    function isAdmin() { return isApproved() && me().role == 'admin'; }
+    // 第一位管理員：這個 Gmail 第一次登入時可以直接建立管理員身分
+    function isBootstrapAdmin() {
+      return signedIn() && request.auth.token.email == 'aa0958568559@gmail.com' && request.auth.token.email_verified == true;
+    }
+    // 考古題與重點的分享範圍：全部／指定入學年度／指定名單；上傳者本人與管理員一律看得到
+    function canSeeItem(d) {
+      return isAdmin()
+        || (signedIn() && d.uploaderUid == request.auth.uid)
+        || (isApproved() && d.status == 'approved' && (
+              d.share.mode == 'all'
+              || (d.share.mode == 'years' && me().entryYear in d.share.years)
+              || (d.share.mode == 'users' && request.auth.uid in d.share.users)));
+    }
+
+    // ---------- 使用者 ----------
+    match /users/{uid} {
+      allow read: if isSelf(uid) || isAdmin();
+      // 申請：只能建立自己的文件，狀態必須是「待核可」、角色是學生（第一位管理員例外）
+      allow create: if isSelf(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.onboarded == false
+        && ((request.resource.data.status == 'pending' && request.resource.data.role == 'student')
+            || (isBootstrapAdmin() && request.resource.data.status == 'approved' && request.resource.data.role == 'admin'));
+      // 本人可以改自己的資料，但不能改角色、Email；核可狀態只能從「未通過」改回「待核可」（重新申請）
+      allow update: if isAdmin() || (isSelf(uid)
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.email == resource.data.email
+        && (request.resource.data.status == resource.data.status
+            || (resource.data.status == 'rejected' && request.resource.data.status == 'pending')));
+      allow delete: if false;
+
+      // 個人的考試與作業事件
+      match /events/{id} {
+        allow read, write: if isSelf(uid) && isApproved();
+      }
+    }
+
+    // 已核可使用者的公開名片（姓名、入學年度），分享名單用
+    match /people/{uid} {
+      allow read: if isApproved();
+      allow write: if isAdmin()
+        || (isSelf(uid) && getAfter(userPath(uid)).data.status == 'approved');
+    }
+
+    // ---------- 官方資料：登入者可讀，只有管理員可寫 ----------
+    match /courses/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /offerings/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /programs/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /graduation/{year} { allow read: if signedIn(); allow write: if isAdmin(); }
+
+    // ---------- 考古題 ----------
+    match /exams/{examId} {
+      function examPath() { return /databases/$(database)/documents/exams/$(examId); }
+      // 清單資訊：已公開的給已核可者、自己上傳的給本人、管理員全部
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.uploaderUid == request.auth.uid)
+        || (isApproved() && resource.data.status == 'approved');
+      // 上傳：一律是待審核，使用次數從 0 開始
+      allow create: if isApproved()
+        && request.resource.data.uploaderUid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.viewCount == 0;
+      // 一般使用者只能把使用次數 +1，而且同一人只能加一次（同時建立 views/{自己}）
+      allow update: if isAdmin() || (isApproved()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewCount'])
+        && request.resource.data.viewCount == resource.data.viewCount + 1
+        && !exists(/databases/$(database)/documents/exams/$(examId)/views/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/exams/$(examId)/views/$(request.auth.uid)));
+      allow delete: if isAdmin();
+
+      // 考卷每一頁的圖片：依分享範圍保護
+      match /pages/{n} {
+        allow read: if canSeeItem(get(examPath()).data);
+        allow create: if isApproved()
+          && get(examPath()).data.uploaderUid == request.auth.uid
+          && get(examPath()).data.status == 'pending';
+        allow update, delete: if isAdmin();
+      }
+
+      // 開啟過的人（計算不重複使用人數）；上傳者自己開不算
+      match /views/{viewer} {
+        allow read: if isAdmin() || isSelf(viewer);
+        allow create: if isSelf(viewer) && isApproved()
+          && canSeeItem(get(examPath()).data)
+          && get(examPath()).data.uploaderUid != viewer;
+        allow update, delete: if false;
+      }
+    }
+
+    // ---------- 學長姐重點：文字內容放在 content 子集合，依分享範圍保護 ----------
+    match /notes/{noteId} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.uploaderUid == request.auth.uid)
+        || (isApproved() && resource.data.status == 'approved');
+      allow create: if isApproved()
+        && request.resource.data.uploaderUid == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update, delete: if isAdmin();
+
+      match /content/{docId} {
+        allow read: if canSeeItem(get(/databases/$(database)/documents/notes/$(noteId)).data);
+        allow create: if isApproved()
+          && getAfter(/databases/$(database)/documents/notes/$(noteId)).data.uploaderUid == request.auth.uid
+          && getAfter(/databases/$(database)/documents/notes/$(noteId)).data.status == 'pending';
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    // ---------- 課程評價：內容公開，評價者身分另存，只有管理員與本人讀得到 ----------
+    match /reviews/{id} {
+      function ownerPath() { return /databases/$(database)/documents/reviewOwners/$(id); }
+      // 清單查詢：已公開的評價（管理員全部）
+      allow list: if isAdmin() || (isApproved() && resource.data.status == 'approved');
+      // 單筆讀取：另外允許評價者本人讀自己還在審核中的評價
+      allow get: if isAdmin()
+        || (isApproved() && resource.data.status == 'approved')
+        || (signedIn() && exists(ownerPath()) && get(ownerPath()).data.uid == request.auth.uid);
+      allow create: if isApproved()
+        && request.resource.data.status == 'pending'
+        && getAfter(ownerPath()).data.uid == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+    match /reviewOwners/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isApproved()
+        && request.resource.data.uid == request.auth.uid
+        && !exists(/databases/$(database)/documents/reviews/$(id))
+        && existsAfter(/databases/$(database)/documents/reviews/$(id));
+      allow update, delete: if isAdmin();
+    }
+
+    // ---------- 問題回報：只有回報者本人與管理員看得到 ----------
+    match /reports/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isApproved()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == '待處理';
+      allow update, delete: if isAdmin();
+    }
+
+    // ---------- AI 結果快取（必考清單、速記卡、快問快答） ----------
+    match /aiCache/{courseId} {
+      allow read, create, update: if isApproved();
+      allow delete: if isAdmin();
+    }
+  }
+}

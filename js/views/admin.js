@@ -29,7 +29,8 @@ export function render() {
 function overview() {
   const o = A().ov;
   const tile = (n, l, tab) => `<a class="card stat" href="#/admin?tab=${tab}"><b>${n}</b><span>${l}</span></a>`;
-  return `<div class="grid grid-4">${tile(o.pendingUsers, '待核可申請', 'apply')}${tile(o.pendingContent, '待審核內容', 'content')}${tile(o.openReports, '待處理回報', 'reports')}${tile(o.admins + ' 位', '管理員', 'users')}</div>
+  const seed = o.catalogEmpty ? `<div class="card hero" style="margin-bottom:20px"><h2>還沒有官方資料</h2><p>資料庫裡還沒有課程、學程與畢業門檻。可以先匯入示範資料（課程、開課時段、學程、示範考古題與評價）讓系統能完整操作，之後再到「官方資料」依系網公告修改。</p><button class="btn" data-action="ad-seed">匯入示範資料</button></div>` : '';
+  return `${seed}<div class="grid grid-4">${tile(o.pendingUsers, '待核可申請', 'apply')}${tile(o.pendingContent, '待審核內容', 'content')}${tile(o.openReports, '待處理回報', 'reports')}${tile(o.admins + ' 位', '管理員', 'users')}</div>
     <p class="small muted" style="margin-top:16px">系統隨時至少保留 2 位管理員。畢業前記得到「使用者管理」指派或移交管理員。</p>`;
 }
 
@@ -159,6 +160,15 @@ function gradEdit(y) {
 async function reload() { await preload(new URLSearchParams()); await refresh.catalog(); await refresh.exams(); await refresh.reviews(); core.render(); }
 
 export const actions = {
+  async 'ad-seed'(el) {
+    if (!db.adminImportSeed) return;
+    if (!confirm('要匯入示範資料嗎？（課程、開課時段、學程、畢業門檻、示範考古題與評價）')) return;
+    el.disabled = true; el.textContent = '匯入中…';
+    const n = await db.adminImportSeed(uid());
+    await refresh.catalog(); await refresh.exams(); await refresh.reviews();
+    toast(`已匯入 ${n} 筆示範資料`);
+    await reload();
+  },
   async 'ad-status'(el) {
     await db.adminSetStatus(uid(), el.dataset.uid, el.dataset.v);
     toast(el.dataset.v === 'approved' ? '已允許，對方重新進入後即可開始新手設定' : '已拒絕');

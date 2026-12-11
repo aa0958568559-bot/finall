@@ -99,9 +99,14 @@ export function onboard() {
 }
 
 export const actions = {
-  'login-open': accountPicker,
-  // 切換帳號：直接開啟帳號選擇（Firebase 版會用 Google 的「選擇帳戶」視窗），選了新帳號就取代目前登入
-  'switch-account'() { accountPicker(); },
+  // 模擬版跳出示範帳號清單；正式版跳出 Google 的「選擇帳戶」視窗
+  'login-open'() { if (auth.isMock) accountPicker(); else return auth.signIn(); },
+  // 切換帳號：選了新帳號就取代目前登入
+  async 'switch-account'() {
+    if (auth.isMock) { accountPicker(); return; }
+    history.replaceState(null, '', location.pathname + location.search);
+    await auth.signIn();
+  },
   async 'login-as'(el) {
     const a = auth.accounts().find(x => x.uid === el.dataset.uid);
     closeModal();

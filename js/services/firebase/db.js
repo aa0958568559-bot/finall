@@ -1,0 +1,337 @@
+// Firebase 版資料服務：Cloud Firestore（Spark 免費方案）
+// 函式名稱、參數與回傳格式和模擬版（services/mock/db.js）相同，畫面層不用改。
+// 權限由 firestore.rules 在後端強制執行；這裡的檢查只是為了給使用者清楚的錯誤訊息。
+import { app, SDK, BOOTSTRAP_ADMINS } from './app.js';
+import { canSee } from '../../logic/share.js';
+import { buildSeed, sampleExamPage } from '../mock/seed.js';
+const {
+  getFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, addDoc,
+  query, where, writeBatch, increment
+} = await import(`${SDK}/firebase-firestore.js`);
+
+const fs = getFirestore(app);
+const today = () => new Date().toISOString().slice(0, 10);
+const list = snap => snap.docs.map(d => ({ ...d.data(), id: d.id }));
+const PERM = e => (e && e.code === 'permission-denied' ? new Error('沒有權限進行這個操作') : e);
+
+// 目前登入者的 users 文件（判斷角色與入學年度用）
+let ME = null;
+async function me(u) {
+  if (!ME || ME.uid !== u) ME = await getUser(u);
+  return ME;
+}
+async function mustApproved(u) {
+  const v = await me(u);
+  if (!v || v.status !== 'approved') throw new Error('尚未通過核可');
+  return v;
+}
+async function mustAdmin(u) {
+  const v = await mustApproved(u);
+  if (v.role !== 'admin') throw new Error('沒有管理員權限');
+  return v;
+}
+
+export function resetAll() { /* 正式版沒有模擬資料可重設 */ }
+
+// ---------- 使用者 ----------
+export async function getUser(u) {
+  const s = await getDoc(doc(fs, 'users', u));
+  const v = s.exists() ? s.data() : null;
+  if (v && v.uid === u) ME = v;
+  return v;
+}
+
+export async function apply(u, account, form) {
+  const cur = await getUser(u);
+  if (cur && cur.status === 'approved') throw new Error('已經是核可的使用者');
+  const boss = !cur && BOOTSTRAP_ADMINS.includes(account.email);
+  const data = {
+    interests: [], programs: [], completed: [], plan: [], unavailable: [], aiPrefs: { must: [], never: [], load: '適中' },
+    ...(cur || {}), uid: u, email: account.email, name: form.name, studentId: form.studentId, entryYear: Number(form.entryYear),
+    status: boss ? 'approved' : 'pending', role: boss ? 'admin' : (cur?.role || 'student'), onboarded: false, createdAt: cur?.createdAt || today()
+  };
+  const b = writeBatch(fs);
+  b.set(doc(fs, 'users', u), data);
+  if (boss) b.set(doc(fs, 'people', u), { name: data.name, entryYear: data.entryYear });
+  await b.commit().catch(e => { throw PERM(e); });
+  ME = data;
+  return data;
+}
+
+// 使用者只能改自己的一般欄位；角色、核可狀態不能自己改（安全規則也會擋）
+const PROTECTED = ['role', 'status', 'uid', 'email', 'createdAt'];
+export async function saveProfile(u, patch) {
+  const v = await mustApproved(u);
+  const clean = Object.fromEntries(Object.entries(patch).filter(([k]) => !PROTECTED.includes(k)));
+  await updateDoc(doc(fs, 'users', u), clean).catch(e => { throw PERM(e); });
+  if ('name' in clean || 'entryYear' in clean) {
+    await setDoc(doc(fs, 'people', u), { name: clean.name ?? v.name, entryYear: Number(clean.entryYear ?? v.entryYear) });
+  }
+  ME = { ...v, ...clean };
+  return ME;
+}
+
+export async function listApprovedUsers(u) {
+  await mustApproved(u);
+  return (await getDocs(collection(fs, 'people'))).docs.map(d => ({ uid: d.id, ...d.data() }));
+}
+
+// ---------- 官方資料 ----------
+export async function getCatalog() {
+  const [courses, offerings, programs, grad] = await Promise.all(['courses', 'offerings', 'programs', 'graduation'].map(c => getDocs(collection(fs, c))));
+  return {
+    courses: list(courses).sort((a, b) => (a.order ?? 999) - (b.order ?? 999)),
+    offerings: list(offerings),
+    programs: list(programs).sort((a, b) => (a.order ?? 999) - (b.order ?? 999)),
+    graduation: Object.fromEntries(grad.docs.map(d => [d.id, d.data()]))
+  };
+}
+
+// ---------- 事件 ----------
+const evCol = u => collection(fs, 'users', u, 'events');
+export async function listEvents(u) { await mustApproved(u); return list(await getDocs(evCol(u))); }
+export async function addEvent(u, ev) {
+  await mustApproved(u);
+  const ref = await addDoc(evCol(u), ev);
+  return { ...ev, id: ref.id };
+}
+export async function deleteEvent(u, id) { await mustApproved(u); await deleteDoc(doc(fs, 'users', u, 'events', id)); }
+
+// ---------- 考古題 ----------
+// 清單資訊：已公開的（status == approved）＋自己上傳的；管理員看全部。分享範圍在畫面再過濾一次，
+// 考古題內容（每頁圖片）由安全規則依分享範圍保護。
+async function visible(col, u) {
+  const v = await mustApproved(u);
+  let items;
+  if (v.role === 'admin') items = list(await getDocs(collection(fs, col)));
+  else {
+    const [pub, mine] = await Promise.all([
+      getDocs(query(collection(fs, col), where('status', '==', 'approved'))),
+      getDocs(query(collection(fs, col), where('uploaderUid', '==', u)))
+    ]);
+    const map = new Map();
+    [...list(pub), ...list(mine)].forEach(x => map.set(x.id, x));
+    items = [...map.values()];
+  }
+  return { v, items: items.filter(x => canSee(x, v)) };
+}
+
+export async function listExams(u) { return (await visible('exams', u)).items; }
+
+export async function getExamPages(u, examId) {
+  const v = await mustApproved(u);
+  const s = await getDoc(doc(fs, 'exams', examId)).catch(() => null);
+  if (!s || !s.exists() || !canSee({ ...s.data(), id: examId }, v)) throw new Error('沒有權限查看');
+  const ex = s.data();
+  if (!ex.uploaded) {
+    const c = await getDoc(doc(fs, 'courses', ex.courseId));
+    return Array.from({ length: ex.pageCount }, (_, i) => sampleExamPage(ex, c.exists() ? c.data().name : '', i));
+  }
+  const pages = await getDocs(collection(fs, 'exams', examId, 'pages')).catch(e => { throw PERM(e); });
+  return pages.docs.map(d => d.data()).sort((a, b) => a.n - b.n).map(p => p.image);
+}
+
+// 同一人重複開啟只算一次（views/{uid} 存在就不再加）；自己的不計
+export async function recordView(u, examId) {
+  await mustApproved(u);
+  const ref = doc(fs, 'exams', examId);
+  const s = await getDoc(ref);
+  if (!s.exists()) return 0;
+  const ex = s.data();
+  if (ex.uploaderUid === u) return ex.viewCount;
+  const vref = doc(fs, 'exams', examId, 'views', u);
+  if ((await getDoc(vref)).exists()) return ex.viewCount;
+  const b = writeBatch(fs);
+  b.set(vref, { at: today() });
+  b.update(ref, { viewCount: increment(1) });
+  try { await b.commit(); return ex.viewCount + 1; } catch { return ex.viewCount; }
+}
+
+export async function addExam(u, meta, pages, noteText) {
+  await mustApproved(u);
+  const ref = doc(collection(fs, 'exams'));
+  const exam = { ...meta, pageCount: pages.length, uploaderUid: u, status: 'pending', viewCount: 0, hasNotes: !!noteText, uploaded: true, createdAt: today() };
+  await setDoc(ref, exam).catch(e => { throw PERM(e); });
+  // 每頁一筆文件（單筆上限 1 MB）
+  for (let i = 0; i < pages.length; i++) await setDoc(doc(fs, 'exams', ref.id, 'pages', String(i)), { n: i, image: pages[i] });
+  if (noteText) await addNote(u, { courseId: meta.courseId, year: meta.year, examId: ref.id, text: noteText, share: meta.share });
+  return { ...exam, id: ref.id };
+}
+
+// ---------- 學長姐重點：清單資訊在 notes，文字內容在 notes/{id}/content/main（依分享範圍保護） ----------
+async function withText(items) {
+  return Promise.all(items.map(async n => {
+    try { const c = await getDoc(doc(fs, 'notes', n.id, 'content', 'main')); return { ...n, text: c.exists() ? c.data().text : '' }; }
+    catch { return { ...n, text: '' }; }
+  }));
+}
+export async function listNotes(u) { return withText((await visible('notes', u)).items); }
+export async function addNote(u, note) {
+  await mustApproved(u);
+  const { text, ...meta } = note;
+  const ref = doc(collection(fs, 'notes'));
+  const item = { ...meta, examId: meta.examId || null, uploaderUid: u, status: 'pending', createdAt: today() };
+  const b = writeBatch(fs);
+  b.set(ref, item);
+  b.set(doc(fs, 'notes', ref.id, 'content', 'main'), { text });
+  await b.commit().catch(e => { throw PERM(e); });
+  return { ...item, text, id: ref.id };
+}
+
+// ---------- 評價：內容公開，評價者身分存在 reviewOwners（只有管理員與本人讀得到） ----------
+export async function listReviews(u) {
+  const v = await mustApproved(u);
+  const pub = v.role === 'admin' ? list(await getDocs(collection(fs, 'reviews')))
+    : list(await getDocs(query(collection(fs, 'reviews'), where('status', '==', 'approved'))));
+  const mine = (await getDocs(query(collection(fs, 'reviewOwners'), where('uid', '==', u)))).docs.map(d => d.id);
+  const have = new Set(pub.map(r => r.id));
+  const extra = await Promise.all(mine.filter(id => !have.has(id)).map(async id => {
+    const s = await getDoc(doc(fs, 'reviews', id)).catch(() => null);
+    return s && s.exists() ? { ...s.data(), id } : null;
+  }));
+  const mineSet = new Set(mine);
+  return [...pub, ...extra.filter(Boolean)].map(r => ({ ...r, mine: mineSet.has(r.id) }));
+}
+export async function addReview(u, review) {
+  await mustApproved(u);
+  const ref = doc(collection(fs, 'reviews'));
+  const b = writeBatch(fs);
+  b.set(ref, { ...review, status: 'pending', createdAt: today() });
+  b.set(doc(fs, 'reviewOwners', ref.id), { uid: u });
+  await b.commit().catch(e => { throw PERM(e); });
+}
+
+// ---------- 回報 ----------
+export async function addReport(u, report) {
+  await mustApproved(u);
+  await addDoc(collection(fs, 'reports'), { ...report, uid: u, status: '待處理', reply: '', createdAt: today(), ts: Date.now() }).catch(e => { throw PERM(e); });
+}
+export async function listMyReports(u) {
+  await mustApproved(u);
+  return list(await getDocs(query(collection(fs, 'reports'), where('uid', '==', u)))).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+}
+
+// ---------- AI 結果快取 ----------
+export async function getAiCache(u, courseId) {
+  await mustApproved(u);
+  const s = await getDoc(doc(fs, 'aiCache', courseId));
+  return s.exists() ? JSON.parse(s.data().json) : null;
+}
+export async function saveAiCache(u, courseId, data) {
+  await mustApproved(u);
+  // Firestore 不能存「陣列裡的陣列」（速記卡、快問快答），整份轉成 JSON 文字存
+  await setDoc(doc(fs, 'aiCache', courseId), { json: JSON.stringify(data), updatedAt: today() });
+}
+
+// ---------- 管理員 ----------
+export async function adminOverview(u) {
+  await mustAdmin(u);
+  const [users, exams, notes, reviews, reports] = await Promise.all(['users', 'exams', 'notes', 'reviews', 'reports'].map(c => getDocs(collection(fs, c))));
+  const U = list(users);
+  const pending = s => list(s).filter(x => x.status === 'pending').length;
+  return {
+    pendingUsers: U.filter(x => x.status === 'pending').length,
+    pendingContent: pending(exams) + pending(notes) + pending(reviews),
+    openReports: list(reports).filter(x => x.status !== '已解決').length,
+    admins: U.filter(x => x.role === 'admin' && x.status === 'approved').length,
+    catalogEmpty: (await getDocs(collection(fs, 'courses'))).empty
+  };
+}
+export async function adminListUsers(u) { await mustAdmin(u); return list(await getDocs(collection(fs, 'users'))).map(x => ({ ...x, uid: x.uid || x.id })); }
+export async function adminSetStatus(u, target, status) {
+  await mustAdmin(u);
+  const s = await getDoc(doc(fs, 'users', target));
+  const t = s.data();
+  const b = writeBatch(fs);
+  b.update(doc(fs, 'users', target), { status });
+  if (status === 'approved') b.set(doc(fs, 'people', target), { name: t.name, entryYear: Number(t.entryYear) });
+  else b.delete(doc(fs, 'people', target));
+  await b.commit().catch(e => { throw PERM(e); });
+}
+async function adminCount() {
+  return list(await getDocs(collection(fs, 'users'))).filter(x => x.role === 'admin' && x.status === 'approved');
+}
+export async function adminSetRole(u, target, role) {
+  await mustAdmin(u);
+  const t = (await getDoc(doc(fs, 'users', target))).data();
+  if (t.role === 'admin' && role !== 'admin' && (await adminCount()).length <= 2) throw new Error('系統至少要保留 2 位管理員');
+  await updateDoc(doc(fs, 'users', target), { role }).catch(e => { throw PERM(e); });
+  if (target === u) ME = null;
+}
+// 移交：對方成為管理員、自己改為學生，管理員人數不變
+export async function adminTransfer(u, target) {
+  await mustAdmin(u);
+  if (target === u) throw new Error('不能移交給自己');
+  const t = (await getDoc(doc(fs, 'users', target))).data();
+  if (t.status !== 'approved') throw new Error('只能移交給已核可的使用者');
+  if (t.role === 'admin') throw new Error('對方已經是管理員');
+  const b = writeBatch(fs);
+  b.update(doc(fs, 'users', target), { role: 'admin' });
+  b.update(doc(fs, 'users', u), { role: 'student' });
+  await b.commit().catch(e => { throw PERM(e); });
+  ME = null;
+}
+export async function adminPending(u) {
+  await mustAdmin(u);
+  const q = c => getDocs(query(collection(fs, c), where('status', '==', 'pending'))).then(list);
+  const [exams, notes, reviews] = await Promise.all([q('exams'), q('notes'), q('reviews')]);
+  const owners = await Promise.all(reviews.map(r => getDoc(doc(fs, 'reviewOwners', r.id)).then(s => (s.exists() ? s.data().uid : null))));
+  return { exams, notes: await withText(notes), reviews: reviews.map((r, i) => ({ ...r, ownerUid: owners[i] })) };
+}
+export async function adminReviewOwner(u, reviewId) {
+  await mustAdmin(u);
+  const s = await getDoc(doc(fs, 'reviewOwners', reviewId));
+  return s.exists() ? s.data().uid : null;
+}
+export async function adminSetContent(u, kind, id, patch) {
+  await mustAdmin(u);
+  const col = { exam: 'exams', note: 'notes', review: 'reviews' }[kind];
+  const ref = doc(fs, col, id);
+  const item = (await getDoc(ref)).data();
+  const b = writeBatch(fs);
+  b.update(ref, patch);
+  if (kind === 'exam' && patch.status === 'approved') b.delete(doc(fs, 'aiCache', patch.courseId || item.courseId)); // 有新考古題，抱佛腳內容需重新產生
+  if (kind === 'exam' && patch.status) {
+    const ns = await getDocs(query(collection(fs, 'notes'), where('examId', '==', id)));
+    ns.docs.filter(d => d.data().status === 'pending').forEach(d => b.update(d.ref, { status: patch.status }));
+  }
+  await b.commit().catch(e => { throw PERM(e); });
+}
+export async function adminListReports(u) { await mustAdmin(u); return list(await getDocs(collection(fs, 'reports'))).sort((a, b) => (b.ts || 0) - (a.ts || 0)); }
+export async function adminUpdateReport(u, id, patch) { await mustAdmin(u); await updateDoc(doc(fs, 'reports', id), patch); }
+export async function adminSaveCourse(u, course) { await mustAdmin(u); await setDoc(doc(fs, 'courses', course.id), course, { merge: true }); }
+export async function adminSaveOffering(u, off) {
+  await mustAdmin(u);
+  const id = `${off.courseId}@${off.semester}`;
+  await setDoc(doc(fs, 'offerings', id), { ...off, id });
+}
+export async function adminDeleteOffering(u, id) { await mustAdmin(u); await deleteDoc(doc(fs, 'offerings', id)); }
+export async function adminSaveProgram(u, prog) { await mustAdmin(u); await setDoc(doc(fs, 'programs', prog.id), prog); }
+export async function adminSaveGraduation(u, year, rule) { await mustAdmin(u); await setDoc(doc(fs, 'graduation', String(year)), rule); }
+
+// 匯入示範資料（官方資料尚未建立時使用）：課程、開課、學程、畢業門檻，以及示範考古題、重點、評價
+export async function adminImportSeed(u) {
+  await mustAdmin(u);
+  const seed = buildSeed();
+  const writes = [];
+  seed.courses.forEach((c, i) => writes.push([doc(fs, 'courses', c.id), { ...c, order: i }]));
+  seed.offerings.forEach(o => writes.push([doc(fs, 'offerings', o.id), o]));
+  seed.programs.forEach((p, i) => writes.push([doc(fs, 'programs', p.id), { ...p, order: i }]));
+  Object.entries(seed.graduation).forEach(([y, r]) => writes.push([doc(fs, 'graduation', y), r]));
+  seed.exams.forEach(({ id, views, ...e }) => writes.push([doc(fs, 'exams', 'demo-' + id), { ...e, uploaded: false, demo: true }]));
+  seed.notes.forEach(({ id, text, ...n }) => {
+    writes.push([doc(fs, 'notes', 'demo-' + id), { ...n, examId: n.examId ? 'demo-' + n.examId : null, demo: true }]);
+    writes.push([doc(fs, 'notes', 'demo-' + id, 'content', 'main'), { text }]);
+  });
+  seed.reviews.forEach(({ id, ...r }) => {
+    writes.push([doc(fs, 'reviews', 'demo-' + id), { ...r, demo: true }]);
+    writes.push([doc(fs, 'reviewOwners', 'demo-' + id), { uid: seed.reviewOwners[id], demo: true }]);
+  });
+  Object.entries(seed.aiCache).forEach(([c, k]) => writes.push([doc(fs, 'aiCache', c), { json: JSON.stringify(k), updatedAt: today() }]));
+  for (let i = 0; i < writes.length; i += 400) {
+    const b = writeBatch(fs);
+    writes.slice(i, i + 400).forEach(([ref, data]) => b.set(ref, data));
+    await b.commit().catch(e => { throw PERM(e); });
+  }
+  return writes.length;
+}

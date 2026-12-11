@@ -1,5 +1,5 @@
 // 邏輯層：上傳檔案處理（PDF 逐頁轉圖片、圖片壓縮），全部在瀏覽器內完成
-const MAX_BYTES = 800 * 1024;   // 單頁上限約 800 KB（Firestore 單筆文件 1 MB 以內）
+const MAX_BYTES = 680 * 1024;   // 單頁圖片約 680 KB，轉成文字（base64）後約 900 KB，放得進 Firestore 單筆文件 1 MB 上限
 const MAX_SIDE = 1600;
 const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
 const PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';

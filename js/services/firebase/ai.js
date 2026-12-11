@@ -1,0 +1,168 @@
+// Firebase 版 AI 服務：Firebase AI Logic（Gemini Developer API 免費層），由前端直接呼叫
+// 函式名稱與回傳格式和模擬版相同。Gemini 沒有回應或格式不對時，改用模擬版的規則計算，畫面不會卡住。
+import { app, SDK } from './app.js';
+import * as rule from '../mock/ai.js';
+import { conflictsFor, EXAM_TYPES } from '../../logic/schedule.js';
+const { getAI, getGenerativeModel, GoogleAIBackend } = await import(`${SDK}/firebase-ai.js`);
+
+const MODEL = 'gemini-3.8-flash';   // 免費層可用（不需綁帳單）
+const model = getGenerativeModel(getAI(app, { backend: new GoogleAIBackend() }), {
+  model: MODEL,
+  generationConfig: { responseMimeType: 'application/json', temperature: 0.4 }
+});
+
+const SYSTEM = '你是「中央地科順起來」的助理，服務中央大學地球科學學系的學生。一律用繁體中文（臺灣用語），只回傳要求的 JSON，不要加任何說明文字。';
+
+function imagePart(dataUrl) {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(dataUrl || '');
+  return m ? { inlineData: { mimeType: m[1], data: m[2] } } : null;
+}
+
+async function askJSON(prompt, images = []) {
+  const parts = [{ text: `${SYSTEM}\n\n${prompt}` }, ...images.map(imagePart).filter(Boolean)];
+  const res = await model.generateContent(parts);
+  const text = res.response.text().trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
+  return JSON.parse(text);
+}
+
+const courseList = catalog => catalog.courses.map(c => `${c.id}｜${c.name}`).join('\n');
+
+// ---------- 上傳考古題：判斷課程、學年度、教授、考試類型 ----------
+export async function classifyUpload(fileName, catalog, firstPage) {
+  try {
+    const teachers = [...new Set(catalog.offerings.map(o => `${o.courseId}｜${o.semester}｜${o.teacher}`))].join('\n');
+    const r = await askJSON(`請判斷這份考古題屬於哪一門課、哪一個學年度（民國年，例如 113）、授課教授與考試類型。
+檔名：${fileName}
+可選課程（id｜課名）：
+${courseList(catalog)}
+歷年開課（課程id｜學年-學期｜教授）：
+${teachers}
+考試類型只能是：${EXAM_TYPES.join('、')}
+看不出來的欄位填空字串。回傳：{"courseId":"","year":0,"teacher":"","examType":"","confidence":0到1}`, firstPage ? [firstPage] : []);
+    const course = catalog.courses.find(c => c.id === r.courseId);
+    const year = Number(r.year) >= 90 && Number(r.year) <= 130 ? Number(r.year) : '';
+    return {
+      courseId: course ? course.id : '',
+      year,
+      teacher: typeof r.teacher === 'string' ? r.teacher.slice(0, 20) : '',
+      examType: EXAM_TYPES.includes(r.examType) ? r.examType : '',
+      confidence: Math.max(0, Math.min(1, Number(r.confidence) || 0)),
+      ai: true
+    };
+  } catch (e) {
+    console.warn('Gemini 判斷失敗，改用檔名規則', e);
+    return rule.classifyUpload(fileName, catalog);
+  }
+}
+
+// ---------- AI 選課：從對話內容調整條件 ----------
+export async function interpret(text, prefs, catalog) {
+  try {
+    const r = await askJSON(`使用者正在用 AI 排課，目前條件如下（JSON）：
+${JSON.stringify({ must: prefs.must, never: prefs.never, load: prefs.load, avoidEarly: !!prefs.avoidEarly, avoidDays: prefs.avoidDays || [] })}
+說明：must＝一定要修的課程id，never＝一定不修，load＝輕鬆／適中／衝刺，avoidEarly＝避開 9 點前開始的課，avoidDays＝要空出的星期（1＝週一…5＝週五）。
+課程（id｜課名）：
+${courseList(catalog)}
+使用者說：「${text}」
+請依這句話調整條件。回傳：{"prefs":{"must":[],"never":[],"load":"","avoidEarly":false,"avoidDays":[]},"reply":"用一兩句溫和的話說明你改了什麼","understood":true或false}`);
+    const ids = new Set(catalog.courses.map(c => c.id));
+    const p = r.prefs || {};
+    const must = (p.must || []).filter(id => ids.has(id));
+    const out = {
+      ...prefs,
+      must,
+      never: (p.never || []).filter(id => ids.has(id) && !must.includes(id)),
+      load: ['輕鬆', '適中', '衝刺'].includes(p.load) ? p.load : prefs.load,
+      avoidEarly: !!p.avoidEarly,
+      avoidDays: (p.avoidDays || []).map(Number).filter(d => d >= 1 && d <= 5)
+    };
+    return { prefs: out, reply: String(r.reply || '已依你的要求調整條件。'), understood: r.understood !== false };
+  } catch (e) {
+    console.warn('Gemini 理解失敗，改用規則', e);
+    return rule.interpret(text, prefs, catalog);
+  }
+}
+
+// ---------- AI 選課：產生 2～3 套組合 ----------
+// 先用程式檢查「一定要修」是否衝堂等硬性條件；Gemini 排出組合後，程式再檢查衝堂與不能上課時段，不合格的不顯示。
+export async function suggestPlans(args) {
+  const base = await rule.suggestPlans(args);      // 規則版：用來檢查硬性條件，也是 AI 失敗時的備案
+  if (base.error) return base;
+  const { semester, catalog, profile, prefs, ratings } = args;
+  try {
+    const courseMap = Object.fromEntries(catalog.courses.map(c => [c.id, c]));
+    const offerings = catalog.offerings.filter(o => o.semester === semester);
+    const completed = new Set(profile.completed || []);
+    const unavailable = profile.unavailable || [];
+    const DAY = ['', '一', '二', '三', '四', '五', '六', '日'];
+    const cands = offerings.filter(o => courseMap[o.courseId] && !completed.has(o.courseId) && !prefs.never.includes(o.courseId))
+      .map(o => {
+        const c = courseMap[o.courseId];
+        const r = ratings[c.id];
+        return `${c.id}｜${c.name}｜${c.credits}學分｜${{ required: '必修', elective: '選修', general: '通識' }[c.type]}｜建議${c.grade}｜${o.slots.map(s => `週${DAY[s.day]}${s.start}-${s.end}`).join('、')}｜領域:${(c.tags || []).join('/') || '無'}${r ? `｜難度${r.difficulty.toFixed(1)} 負擔${r.load.toFixed(1)}` : ''}`;
+      }).join('\n');
+    const progs = catalog.programs.map(p => `${p.id}｜${p.name}｜課程:${p.courses.join(',')}`).join('\n');
+    const r = await askJSON(`請幫地科系學生排 ${semester} 學期的選課組合，產生 2～3 套不同取向的組合。
+學生：${profile.grade ? `大${'一二三四'[profile.grade - 1] || profile.grade}` : ''}，興趣：${(profile.interests || []).join('、') || '未填'}，目標學程：${(profile.programs || []).join(',') || '無'}
+一定要修：${prefs.must.join(',') || '無'}；負擔：${prefs.load}（輕鬆12-15、適中16-19、衝刺20-24學分）${prefs.avoidEarly ? '；避開 9 點前的課' : ''}${(prefs.avoidDays || []).length ? `；空出週${prefs.avoidDays.map(d => DAY[d]).join('、週')}` : ''}
+不能上課的時段：${unavailable.map(u => `週${DAY[u.day]}${u.start}-${u.end}`).join('、') || '無'}
+可選的課（id｜課名｜學分｜類別｜建議年級｜時段｜領域｜學長姐評價）：
+${cands}
+學程（id｜名稱｜可採計課程）：
+${progs}
+規則：每套都要包含全部「一定要修」的課；同一套內的課時段不能重疊，也不能撞到不能上課的時段；總學分盡量落在負擔範圍內。
+回傳：{"plans":[{"title":"四到六個字的取向名稱","courses":["課程id"],"reason":"一兩句推薦理由"}]}`);
+    const must = prefs.must.filter(id => !completed.has(id));
+    const seen = new Set();
+    const plans = (r.plans || []).map(p => {
+      const ids = [...new Set((p.courses || []).filter(id => courseMap[id] && offerings.some(o => o.courseId === id)))];
+      return { ...p, ids };
+    }).filter(p => {
+      const key = [...p.ids].sort().join(',');
+      if (!p.ids.length || seen.has(key)) return false;
+      seen.add(key);
+      return must.every(id => p.ids.includes(id)) && p.ids.every(id => !prefs.never.includes(id) && !completed.has(id) &&
+        !conflictsFor(id, p.ids, offerings, unavailable).courses.length && !conflictsFor(id, [], offerings, unavailable).blocked.length);
+    }).map(p => {
+      const credits = p.ids.reduce((s, id) => s + courseMap[id].credits, 0);
+      const avgDiff = p.ids.reduce((s, id) => s + (ratings[id] ? ratings[id].difficulty : 3) * courseMap[id].credits, 0) / Math.max(1, credits);
+      return {
+        title: String(p.title || 'AI 組合').slice(0, 10), courses: p.ids, credits,
+        programs: catalog.programs.filter(g => g.courses.some(id => p.ids.includes(id))).map(g => g.id),
+        level: credits >= 20 || avgDiff >= 4 ? '偏重' : credits <= 15 && avgDiff < 3.5 ? '輕鬆' : '適中',
+        reason: String(p.reason || ''), clashFree: true, ai: true
+      };
+    });
+    if (!plans.length) return base;          // AI 的組合都沒通過檢查，改用規則版
+    return { plans: plans.slice(0, 3) };
+  } catch (e) {
+    console.warn('Gemini 排課失敗，改用規則', e);
+    return base;
+  }
+}
+
+// ---------- 臨時抱佛腳：讀考古題圖片與學長姐重點 ----------
+export async function cramKit(courseName, exams, notes, images = []) {
+  try {
+    const r = await askJSON(`以下是「${courseName}」的歷年考古題資訊與學長姐重點，考卷圖片附在後面（可能只有部分）。
+考古題（學年度｜教授｜類型）：
+${exams.map(e => `${e.year}｜${e.teacher}｜${e.examType}`).join('\n')}
+學長姐重點：
+${notes.map(n => `（${n.year}）${n.text}`).join('\n') || '無'}
+請整理三種考前複習內容：
+1. must：必考清單，依歷年出現次數由多到少，最多 8 項，count＝出現在幾份考卷，total＝考卷總數 ${exams.length}
+2. cards：重點速記卡 6～10 張，正面是題目或關鍵字，背面是簡短答案
+3. quiz：快問快答 10 題四選一，answer 是正確選項的索引（0～3），explain 一句解析
+內容要以這門課實際的考題與重點為準，不要編造與課程無關的內容。
+回傳：{"must":[{"topic":"","count":0,"total":0}],"cards":[{"front":"","back":""}],"quiz":[{"q":"","options":["","","",""],"answer":0,"explain":""}]}`, images);
+    const must = (r.must || []).filter(x => x && x.topic).slice(0, 8).map(x => ({ topic: String(x.topic), count: Number(x.count) || 0, total: exams.length }));
+    const cards = (r.cards || []).filter(c => c && c.front && c.back).slice(0, 10).map(c => [String(c.front), String(c.back)]);
+    const quiz = (r.quiz || []).filter(q => q && q.q && Array.isArray(q.options) && q.options.length === 4 && q.answer >= 0 && q.answer <= 3)
+      .slice(0, 10).map(q => [String(q.q), q.options.map(String), Number(q.answer), String(q.explain || '')]);
+    if (!must.length || !cards.length) throw new Error('AI 回傳內容不完整');
+    return { basedOn: exams.length, must, cards, quiz, ai: true };
+  } catch (e) {
+    console.warn('Gemini 整理失敗，改用規則', e);
+    return rule.cramKit(courseName, exams, notes);
+  }
+}
