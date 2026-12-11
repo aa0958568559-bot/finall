@@ -24,16 +24,18 @@ export function render() {
       const pp = programProgress(pr, p, S.courseMap);
       const a = Math.min(100, (pp.done / pr.need) * 100), b = Math.min(100 - a, (pp.doing / pr.need) * 100);
       const lack = Math.max(0, pr.need - pp.done - pp.doing);
+      const courseState = id => (p.completed || []).includes(id) ? '已修' : (p.plan || []).includes(id) ? '修課中' : '未修';
+      const courseLine = id => `<li><button class="linklike" data-action="detail" data-id="${id}">${esc(S.courseMap[id]?.name || id)}</button><span class="tag ${courseState(id) === '已修' ? 'green' : courseState(id) === '修課中' ? 'orange' : ''}">${courseState(id)}</span></li>`;
+      const courseDetails = pr.tiers
+        ? pr.tiers.map(t => `<section class="program-tier"><b>${esc(t.name)}</b><span class="small muted">${esc(t.rule)}</span><ul class="plain small">${t.courses.map(courseLine).join('')}</ul></section>`).join('')
+        : `<ul class="plain small">${pr.courses.map(courseLine).join('')}</ul>`;
       return `<div class="card">
         <h3>${esc(pr.name)}</h3><p class="small muted" style="margin:2px 0 0">${pr.kind}</p>
         <div class="ring" style="--p:${a};--q:${b}"><div><b>${pp.done + pp.doing}/${pr.need}</b><span class="small muted">學分</span></div></div>
         <p class="small center ${lack ? '' : 'ok'}">${lack ? `還差 ${lack} 學分就達標囉` : '已達標，記得申請認證'}</p>
         <p class="small"><b>已修</b>：${pp.doneCourses.map(c => esc(c.name)).join('、') || '無'}</p>
         ${pp.doingCourses.length ? `<p class="small"><b>修課中</b>：${pp.doingCourses.map(c => esc(c.name)).join('、')}</p>` : ''}
-        ${pr.tiers ? `<ul class="plain small">${pr.tiers.map(t => {
-          const got = t.courses.filter(id => (p.completed || []).includes(id) || pp.doingCourses.some(c => c.id === id)).length;
-          return `<li><b>${esc(t.name)}</b>（${esc(t.rule)}）：已修 ${got} 門・${t.courses.map(id => esc(S.courseMap[id]?.name || id)).join('、')}</li>`;
-        }).join('')}</ul><p class="small muted">${esc(pr.note || '')}</p>` : ''}
+        <details class="program-courses"><summary>課程清單・${pr.courses.length} 門</summary>${courseDetails}${pr.note ? `<p class="small muted">${esc(pr.note)}</p>` : ''}</details>
         <p class="small"><b>建議下一門</b>：${pp.next.slice(0, 3).map(c => `<button class="linklike" data-action="detail" data-id="${c.id}">${esc(c.name)}</button>`).join('、') || '無'}</p>
       </div>`;
     }).join('')}</div>` : `<div class="card">${empty('還沒選擇目標學程', '<a class="btn secondary small" href="#/me">到「我的」設定</a>')}</div>`}`;

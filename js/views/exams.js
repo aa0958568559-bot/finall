@@ -7,7 +7,7 @@ import { shareText, STATUS_LABEL } from '../logic/share.js';
 import { fileToPages } from '../logic/media.js';
 import { core } from '../core.js';
 
-const st = () => S.ui.ex || (S.ui.ex = { course: '', type: '全部', teacher: '', q: '', cram: false, tab: 'must', kit: null, kitFor: '', card: 0, flip: false, answers: {} });
+const st = () => S.ui.ex || (S.ui.ex = { course: '', type: '全部', teacher: '', q: '', courseFilter: 'completed', cram: false, tab: 'must', kit: null, kitFor: '', card: 0, flip: false, answers: {} });
 const usersById = () => Object.fromEntries(S.people.map(u => [u.uid, u]));
 const yearsList = () => { const y = semYear(nowSemester()); return [y, y - 1, y - 2, y - 3, y - 4]; };
 
@@ -28,11 +28,23 @@ export function render() {
   if (!s.course) {
     const byCourse = S.catalog.courses.map(c => ({ c, list: visible.filter(e => e.courseId === c.id) }))
       .filter(x => (!s.q || x.c.name.includes(s.q)));
-    const has = byCourse.filter(x => x.list.length);
+    const allWithExams = byCourse.filter(x => x.list.length)
+      .sort((a, b) => Number((S.user.completed || []).includes(b.c.id)) - Number((S.user.completed || []).includes(a.c.id)));
+    const completed = new Set(S.user.completed || []);
+    const has = allWithExams.filter(({ c }) => s.courseFilter === 'completed' ? completed.has(c.id)
+      : s.courseFilter === 'required' ? c.type === 'required' || c.category === '共同必修'
+      : s.courseFilter === 'other' ? ['elective', 'general'].includes(c.type) && c.category !== '共同必修' : true);
+    const examFilter = [
+      ['completed', `只看已修課程（${allWithExams.filter(x => completed.has(x.c.id)).length}）`],
+      ['required', `只看必修課（${allWithExams.filter(x => x.c.type === 'required' || x.c.category === '共同必修').length}）`],
+      ['other', `只看選修／通識（${allWithExams.filter(x => ['elective', 'general'].includes(x.c.type) && x.c.category !== '共同必修').length}）`]
+    ];
     return `${head}
       <form data-form="exam-search" class="search-big"><input name="q" class="input" placeholder="輸入課名，例如：微分方程" value="${esc(s.q)}" aria-label="搜尋課程"><button class="btn">搜尋</button></form>
+      <div class="exam-course-filters" role="group" aria-label="依修課類別篩選">${examFilter.map(([key, label]) => `<button class="btn exam-filter-btn ${s.courseFilter === key ? 'secondary' : 'outline'}" data-action="ex-filter" data-v="${key}" aria-pressed="${s.courseFilter === key}">${label}</button>`).join('')}</div>
+      ${s.courseFilter !== 'all' ? '<button class="btn ghost small" data-action="ex-filter-reset">顯示全部課程</button>' : ''}
       ${has.length ? `<div class="grid grid-3">${has.map(({ c, list }) => `<button class="card course-tile" data-action="ex-course" data-id="${c.id}"><b>${esc(c.name)}</b><span class="small muted">${list.length} 份${list.some(e => e.year) ? `・最新 ${Math.max(...list.filter(e => e.year).map(e => e.year))} 學年度` : ''}</span></button>`).join('')}</div>`
-        : `<div class="card">${empty(s.q ? `找不到「${esc(s.q)}」的考古題` : '還沒有你看得到的考古題', '<button class="btn secondary small" data-action="upload-open">上傳第一份</button>')}</div>`}
+        : `<div class="card">${empty(s.courseFilter !== 'all' ? '這個篩選條件下沒有考古題' : s.q ? `找不到「${esc(s.q)}」的考古題` : '還沒有你看得到的考古題', s.courseFilter !== 'all' ? '<button class="btn secondary small" data-action="ex-filter-reset">顯示全部課程</button>' : '<button class="btn secondary small" data-action="upload-open">上傳第一份</button>')}</div>`}
       ${s.q && byCourse.some(x => !x.list.length) ? `<p class="small muted" style="margin-top:12px">${byCourse.filter(x => !x.list.length).map(x => esc(x.c.name)).join('、')} 目前沒有考古題。</p>` : ''}`;
   }
 
@@ -232,6 +244,8 @@ export const actions = {
   'ex-course'(el) { location.hash = `#/exams?course=${el.dataset.id}`; },
   'ex-back'() { S.ui.ex = { ...st(), course: '', cram: false }; location.hash = '#/exams'; },
   'ex-type'(el) { st().type = el.dataset.v; core.render(); },
+  'ex-filter'(el) { const s = st(); s.courseFilter = s.courseFilter === el.dataset.v ? 'all' : el.dataset.v; core.render(); },
+  'ex-filter-reset'() { st().courseFilter = 'all'; core.render(); },
   'ex-view'(el) { viewExam(el.dataset.id); },
   'cram-open'() { st().cram = true; core.render(); },
   'cram-close'() { st().cram = false; core.render(); },

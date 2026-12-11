@@ -3,26 +3,49 @@ import { ai } from '../services/index.js';
 import { S, saveUser, offeringsOf, courseName, ratingsMap } from '../state.js';
 import { esc, toast, empty } from '../ui.js';
 import { offeringOf, slotsText, slotText, DAY_LABEL } from '../logic/schedule.js';
+import { requiredMustIds, prefillRequiredPlan } from '../logic/requirements.js';
 import { core } from '../core.js';
 
 const LOADS = ['輕鬆', '適中', '衝刺'];
 const st = () => S.ui.ai || (S.ui.ai = { plans: null, error: '', chat: [], busy: false });
-const prefs = () => ({ must: [], never: [], load: '適中', avoidDays: [], avoidEarly: false, ...(S.user.aiPrefs || {}) });
+const required = () => requiredMustIds(S.user, S.catalog, S.user.semester);
+const manualPrefs = () => {
+  const base = { must: [], never: [], load: '適中', avoidDays: [], avoidEarly: false, ...(S.user.aiPrefs || {}) };
+  const requiredIds = required();
+  return { ...base, must: base.must.filter(id => !requiredIds.includes(id)), never: base.never.filter(id => !requiredIds.includes(id)) };
+};
+const prefs = () => {
+  const base = manualPrefs();
+  const requiredIds = required();
+  return { ...base, must: [...new Set([...requiredIds, ...base.must.filter(id => !base.never.includes(id))])], never: base.never.filter(id => !requiredIds.includes(id)) };
+};
+
+export async function preload() {
+  const p = S.user;
+  if (!p || p.mode !== 'select' || !S.catalog) return;
+  const result = prefillRequiredPlan(p, S.catalog, p.semester);
+  const current = p.plan || [];
+  if (result.plan.length !== current.length || result.plan.some((id, index) => id !== current[index]))
+    await saveUser({ plan: result.plan });
+}
 
 export function render() {
   const p = S.user;
   const s = st();
   const pr = prefs();
   const offs = offeringsOf(p.semester);
-  const options = offs.map(o => o.courseId).filter(id => !(p.completed || []).includes(id));
+  const requiredIds = required();
+  const options = offs.map(o => o.courseId).filter(id => !(p.completed || []).includes(id) && !requiredIds.includes(id));
   const chips = (key) => pr[key].length
-    ? pr[key].map(id => `<button class="chip on" data-action="ai-remove" data-k="${key}" data-v="${id}" aria-label="移除 ${esc(courseName(id))}">${esc(courseName(id))} ✕</button>`).join('')
+    ? manualPrefs()[key].map(id => `<button class="chip on" data-action="ai-remove" data-k="${key}" data-v="${id}" aria-label="移除 ${esc(courseName(id))}">${esc(courseName(id))} ✕</button>`).join('') || '<span class="small muted">（未設定）</span>'
     : '<span class="small muted">（未設定）</span>';
   const addSel = key => `<select class="input small-input" data-ai-add="${key}" aria-label="新增${key === 'must' ? '一定要修' : '一定不修'}的課"><option value="">＋ 新增課程</option>${options.filter(id => !pr.must.includes(id) && !pr.never.includes(id)).map(id => `<option value="${id}">${esc(courseName(id))}</option>`).join('')}</select>`;
   const extra = [...(pr.avoidEarly ? ['避開早上 9 點前的課'] : []), ...pr.avoidDays.map(d => `空出${DAY_LABEL[d]}`)];
 
   const left = `<div class="card">
-    <h2>我的條件</h2>
+    <div class="card-head"><h2>我的條件</h2><span class="mascot-panda" aria-hidden="true">🐼</span></div>
+    <div class="mascot-tip"><span aria-hidden="true">🐢</span><span>先把必修排穩，再慢慢挑喜歡的課。</span></div>
+    ${requiredIds.length ? `<div class="cond"><b>大${'一二三四'[Number(p.grade) - 1] || ''}必修（自動加入建議）</b><div class="chips">${requiredIds.map(id => `<span class="chip required-chip">${esc(courseName(id))} ✓</span>`).join('')}</div><span class="small muted">已修過的課會略過；必修會保留在 AI 的排課條件中。</span></div>` : ''}
     <div class="cond"><b>一定要修</b><div class="chips">${chips('must')}</div>${addSel('must')}</div>
     <div class="cond"><b>一定不修</b><div class="chips">${chips('never')}</div>${addSel('never')}</div>
     <div class="cond"><b>不能上課的時段</b>${(p.unavailable || []).length ? `<ul class="plain small">${p.unavailable.map(u => `<li>${esc(u.label)}・${slotText(u)}</li>`).join('')}</ul>` : '<span class="small muted">（未設定）</span>'}<a class="small" href="#/select">到選課助手修改</a></div>
@@ -68,7 +91,13 @@ async function run() {
   core.render();
 }
 
-async function setPrefs(patch) { await saveUser({ aiPrefs: { ...prefs(), ...patch } }); }
+async function setPrefs(patch) {
+  const requiredIds = required();
+  const next = { ...manualPrefs(), ...patch };
+  next.must = [...new Set((next.must || []).filter(id => !requiredIds.includes(id)))];
+  next.never = [...new Set((next.never || []).filter(id => !requiredIds.includes(id)))];
+  await saveUser({ aiPrefs: next });
+}
 
 export const actions = {
   async 'ai-remove'(el) { const pr = prefs(); await setPrefs({ [el.dataset.k]: pr[el.dataset.k].filter(x => x !== el.dataset.v) }); core.render(); },

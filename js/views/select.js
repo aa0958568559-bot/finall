@@ -3,9 +3,19 @@ import { S, saveUser, offeringsOf, courseName, ratingsMap } from '../state.js';
 import { esc, toast, timetable, empty } from '../ui.js';
 import { conflictsFor, equivalentHits, offeringOf, slotText, slotsText, toMin, TYPE_LABEL, DAY_LABEL } from '../logic/schedule.js';
 import { programsOf, sumCredits } from '../logic/credits.js';
+import { gradeRequiredIds, isGradeRequired, prefillRequiredPlan } from '../logic/requirements.js';
 import { core } from '../core.js';
 
 const F = () => S.ui.selFilter || (S.ui.selFilter = { type: 'all', mine: false, q: '' });
+
+export async function preload() {
+  const p = S.user;
+  if (!p || p.mode !== 'select' || !S.catalog) return;
+  const result = prefillRequiredPlan(p, S.catalog, p.semester);
+  const current = p.plan || [];
+  if (result.plan.length !== current.length || result.plan.some((id, index) => id !== current[index]))
+    await saveUser({ plan: result.plan });
+}
 
 export function planItems(planIds, semester) {
   const offs = offeringsOf(semester);
@@ -20,15 +30,20 @@ export function render() {
   const unavailable = p.unavailable || [];
   const offerings = offeringsOf(p.semester);
   const ratings = ratingsMap();
+  const required = gradeRequiredIds(p, S.catalog, p.semester);
+  const selectedRequired = required.filter(id => plan.includes(id) || (S.courseMap[id]?.equivalents || []).some(other => plan.includes(other)));
+  const requiredPreview = prefillRequiredPlan(p, S.catalog, p.semester);
   const mine = new Set((p.programs || []).flatMap(id => S.catalog.programs.find(x => x.id === id)?.courses || []));
   const q = f.q.trim();
   const list = offerings.map(o => ({ o, c: S.courseMap[o.courseId] })).filter(({ o, c }) => c &&
     (f.type === 'all' || c.type === f.type) && (!f.mine || mine.has(c.id)) &&
-    (!q || c.name.includes(q) || o.teacher.includes(q)));
+    (!q || c.name.includes(q) || o.teacher.includes(q)))
+    .sort((a, b) => Number(isGradeRequired(b.c, p.grade)) - Number(isGradeRequired(a.c, p.grade)));
 
   const cards = list.map(({ o, c }) => {
     const inPlan = plan.includes(c.id);
     const done = completed.includes(c.id);
+    const gradeRequired = isGradeRequired(c, p.grade);
     const progs = programsOf(S.catalog.programs, c.id);
     const myProgs = progs.filter(pr => (p.programs || []).includes(pr.id));
     const cf = conflictsFor(c.id, plan, offerings, unavailable);
@@ -46,6 +61,7 @@ export function render() {
         <div class="row between"><h3><button class="linklike" data-action="detail" data-id="${c.id}">${esc(c.name)}</button></h3>${r ? `<span class="rating">★ ${r.overall}</span>` : '<span class="small muted">評價未滿 3 筆</span>'}</div>
         <div class="meta">${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}・${TYPE_LABEL[c.type]}・${esc(o.teacher)}・${slotsText(o.slots)}</div>
         <div class="tags">
+          ${gradeRequired ? '<span class="tag required-tag">本年級必修</span>' : ''}
           ${progs.length ? `<span class="tag green">可同時滿足 ${progs.length} 個學程</span>` : ''}
           ${myProgs.map((pr, i) => `<span class="tag p${i % 3}">${esc(pr.name)}</span>`).join('')}
           ${eq ? `<span class="tag">與 ${esc(eq)} 可互相抵用</span>` : ''}
@@ -60,6 +76,7 @@ export function render() {
   const confirmed = p.mode === 'semester';
   return `
     <div class="page-head"><div><h1>選課助手</h1><p class="muted">${esc(p.semester)} 學期開課・點課名可以看詳細資訊與評價</p></div></div>
+    ${required.length ? `<div class="required-note"><span aria-hidden="true">📚</span><div><b>本年級必修已先幫你排好</b><span>${selectedRequired.length} / ${required.length} 門已在課表中；已修過的課會略過。你仍可自行調整。</span>${requiredPreview.blocked.length ? `<span class="warn">有課程和目前課表或不能上課時段衝突，尚未加入：${requiredPreview.blocked.map(id => esc(courseName(id))).join('、')}</span>` : ''}</div></div>` : ''}
     <div class="split">
       <div>
         <div class="chips" style="margin-bottom:16px">
@@ -109,7 +126,13 @@ export async function togglePlan(id, { silentAdd = false } = {}) {
   const plan = [...(p.plan || [])];
   const c = S.courseMap[id];
   if (plan.includes(id)) {
-    await saveUser({ plan: plan.filter(x => x !== id) });
+    const exclusionKey = `${p.semester}:${p.grade}`;
+    const currentExcluded = p.requiredExcluded?.key === exclusionKey ? p.requiredExcluded.ids || [] : [];
+    const gradeRequired = gradeRequiredIds(p, S.catalog, p.semester);
+    const requiredId = gradeRequired.find(requiredId => requiredId === id || (S.courseMap[requiredId]?.equivalents || []).includes(id));
+    const patch = { plan: plan.filter(x => x !== id) };
+    if (requiredId) patch.requiredExcluded = { key: exclusionKey, ids: [...new Set([...currentExcluded, requiredId])] };
+    await saveUser(patch);
     toast(`已移出 ${c.name}`);
     return true;
   }
@@ -119,7 +142,13 @@ export async function togglePlan(id, { silentAdd = false } = {}) {
   const cf = conflictsFor(id, plan, offerings, p.unavailable || []);
   if (cf.courses.length) { toast(`與 ${cf.courses.map(courseName).join('、')} 衝堂，無法加入`); return false; }
   if (cf.blocked.length) { toast(`撞到「${cf.blocked[0].label}」，無法加入`); return false; }
-  await saveUser({ plan: [...plan, id] });
+  const exclusionKey = `${p.semester}:${p.grade}`;
+  const currentExcluded = p.requiredExcluded?.key === exclusionKey ? p.requiredExcluded.ids || [] : [];
+  const gradeRequired = S.catalog.courses.filter(c => isGradeRequired(c, p.grade)).map(c => c.id);
+  const resolvedRequired = gradeRequired.filter(requiredId => requiredId === id || (S.courseMap[requiredId]?.equivalents || []).includes(id));
+  const patch = { plan: [...plan, id] };
+  if (resolvedRequired.length) patch.requiredExcluded = { key: exclusionKey, ids: currentExcluded.filter(excluded => !resolvedRequired.includes(excluded)) };
+  await saveUser(patch);
   const eq = equivalentHits(c, [...(p.completed || []), ...plan]);
   if (!silentAdd) toast(eq.length ? `已加入 ${c.name}，但與 ${courseName(eq[0])} 可互相抵用，只能採計一門` : `已加入 ${c.name}`);
   return true;

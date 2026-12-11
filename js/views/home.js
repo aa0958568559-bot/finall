@@ -2,7 +2,7 @@
 import { S, saveUser, offeringsOf, courseName } from '../state.js';
 import { esc, progressBar, empty } from '../ui.js';
 import { graduationProgress, programProgress, sumCredits } from '../logic/credits.js';
-import { toMin, daysUntil, whenText, feedbackDue, offeringOf } from '../logic/schedule.js';
+import { toMin, daysUntil, whenText, feedbackDue, offeringOf, eventOccurrences, ymd, parseYmd } from '../logic/schedule.js';
 import { core } from '../core.js';
 
 function progressCard() {
@@ -41,6 +41,7 @@ export function render() {
     const credits = sumCredits(p.plan || [], S.courseMap);
     return `
       <div class="page-head"><div><div class="hello">${hi}，${esc(p.name)}！</div><p class="muted">${esc(p.semester)} 學期的選課開始了，一起把課排好吧</p></div></div>
+      <div class="mascot-tip home-tip"><span aria-hidden="true">🐼</span><span>熊貓和小海龜陪你慢慢排課，先完成必修就很棒了。</span><span aria-hidden="true">🐢</span></div>
       <div class="grid grid-2">
         <div class="card hero">
           <h2>選課助手</h2>
@@ -57,12 +58,15 @@ export function render() {
   const todays = [];
   (p.plan || []).forEach(id => { const o = offeringOf(offerings, id); if (o) o.slots.filter(s => s.day === today).forEach(s => todays.push({ id, o, s })); });
   todays.sort((a, b) => toMin(a.s.start) - toMin(b.s.start));
-  const upcoming = S.events.map(e => ({ ...e, n: daysUntil(e.date) })).filter(e => e.n >= 0 && e.n <= 7)
+  const todayText = ymd(new Date());
+  const weekEnd = parseYmd(todayText); weekEnd.setDate(weekEnd.getDate() + 7);
+  const upcoming = S.events.flatMap(e => eventOccurrences(e, todayText, ymd(weekEnd)).map(occurrence => ({ ...occurrence, n: daysUntil(occurrence.date) })))
     .sort((a, b) => a.n - b.n || (a.time || '').localeCompare(b.time || ''));
   const nextExam = upcoming.find(e => ['小考', '期中考', '期末考'].includes(e.type));
 
   return `
     <div class="page-head"><div><div class="hello">${hi}，${esc(p.name)}！${todays.length ? `今天有 ${todays.length} 堂課` : '今天沒有課'}</div><p class="muted">${esc(p.semester)} 學期中・加油，你一定可以順順的</p></div></div>
+    <div class="mascot-tip home-tip"><span aria-hidden="true">🐢</span><span>今天也照自己的步調來；小海龜和熊貓都在幫你加油。</span><span aria-hidden="true">🐼</span></div>
     <div class="grid grid-2">
       ${feedbackDue(p) ? feedbackCard() : ''}
       <div class="card">

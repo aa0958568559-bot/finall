@@ -69,3 +69,28 @@ export function daysUntil(dateStr, today = new Date()) {
   return Math.round((parseYmd(dateStr) - t) / 864e5);
 }
 export const whenText = n => (n === 0 ? '今天' : n === 1 ? '明天' : n === 2 ? '後天' : n < 0 ? `${-n} 天前` : `${n} 天後`);
+
+// 將每週固定事件展開成指定日期範圍內的單次發生，用於首頁提醒。
+export function eventOccurrences(event, from, through) {
+  const start = parseYmd(event.date);
+  const end = parseYmd(event.repeatUntil || event.date);
+  const lower = from ? parseYmd(from) : start;
+  const upper = through ? parseYmd(through) : end;
+  const cursor = new Date(start);
+  const weekly = !!event.repeatUntil;
+  const out = [];
+  if (lower > end || upper < start) return out;
+  while (cursor < lower) {
+    if (!weekly) return out;
+    cursor.setDate(cursor.getDate() + 7);
+  }
+  while (cursor <= end && cursor <= upper) {
+    out.push({ ...event, date: ymd(cursor), seriesId: event.id });
+    if (!weekly) break;
+    cursor.setDate(cursor.getDate() + 7);
+  }
+  return out;
+}
+
+export const nextEventDate = (event, from = ymd(new Date())) =>
+  eventOccurrences(event, from, event.repeatUntil || event.date)[0]?.date || null;

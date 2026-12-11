@@ -29,6 +29,7 @@ export function buildIcs(classes, events, { weeks = 18, today = new Date() } = {
       `DTSTART;TZID=Asia/Taipei:${local(day, start)}`,
       `DTEND;TZID=Asia/Taipei:${local(day, `${pad(Math.floor(endMin / 60))}:${pad(endMin % 60)}`)}`,
       `SUMMARY:${esc(e.label)}`);
+    if (e.repeatUntil) lines.push(`RRULE:FREQ=WEEKLY;UNTIL=${e.repeatUntil.replace(/-/g, '')}T155959Z`);
     if (e.remind) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:明天要注意', 'TRIGGER:-P1D', 'END:VALARM');
     lines.push('END:VEVENT');
   });

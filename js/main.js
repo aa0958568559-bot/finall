@@ -36,6 +36,7 @@ async function render() {
 
   let { path, params } = parseHash();
   if (!PAGES[path]) path = 'home';
+  if (S.user.mode === 'semester' && ['select', 'ai'].includes(path)) path = 'home';
   const page = PAGES[path];
   let content;
   if (path === 'admin' && !isAdmin()) content = `<div class="card">${'<div class="empty"><p>這一頁只有管理員可以查看。</p><a class="btn secondary small" href="#/home">回首頁</a></div>'}</div>`;
@@ -74,7 +75,9 @@ function shell(active, content) {
   const pill = u.mode === 'semester'
     ? `<span class="status-pill semester">${esc(u.semester)} 學期中</span>`
     : `<span class="status-pill">${esc(u.semester)} 選課中</span>`;
-  const nav = isAdmin() ? [...NAV, ['admin', '管理後台']] : NAV;
+  const planningNav = u.mode === 'semester' ? NAV.filter(([k]) => !['select', 'ai'].includes(k)) : NAV;
+  const nav = isAdmin() ? [...planningNav, ['admin', '管理後台']] : planningNav;
+  const bottom = u.mode === 'semester' ? BOTTOM.filter(([k]) => k !== 'select') : BOTTOM;
   return `<div class="shell ${navCollapsed() ? 'nav-collapsed' : ''}">
     <aside class="sidebar">
       <a class="brand" href="#/home"><div class="brand-logo"><span></span><span></span><span></span><span></span></div>中央地科順起來</a>
@@ -98,7 +101,7 @@ function shell(active, content) {
       </div>
       ${content}
     </main>
-    <nav class="bottom-nav" aria-label="主選單">${BOTTOM.map(([k, l]) => `<a class="${k === active ? 'active' : ''}" href="#/${k}">${icon(k)}${l}</a>`).join('')}</nav>
+    <nav class="bottom-nav" aria-label="主選單">${bottom.map(([k, l]) => `<a class="${k === active ? 'active' : ''}" href="#/${k}">${icon(k)}${l}</a>`).join('')}</nav>
     <button class="fab" data-action="report">💬 回報問題</button>
   </div>`;
 }
@@ -176,6 +179,17 @@ document.addEventListener('change', async e => {
   try {
     if (el.dataset.ob !== undefined) gate.change.ob(el);
     else if (el.dataset.aiAdd !== undefined) await aiView.change['ai-add'](el);
+    else if (el.dataset.weeklyRepeat !== undefined) {
+      const form = el.closest('form[data-form="event"]');
+      const end = form?.querySelector('[name="repeatUntil"]');
+      if (end) { end.disabled = !el.checked; end.required = el.checked; end.min = form.querySelector('[name="date"]')?.value || ''; }
+    }
+    else if (el.name === 'date' && el.closest('form[data-form="event"]')) {
+      const form = el.closest('form[data-form="event"]');
+      const end = form.querySelector('[name="repeatUntil"]');
+      const weekly = form.querySelector('[name="weekly"]');
+      if (end && weekly?.checked) end.min = el.value;
+    }
     else if (el.dataset.uploadFiles !== undefined) exams.change['upload-files'](el);
     else if (el.dataset.exTeacher !== undefined) exams.change['ex-teacher'](el);
     else if (el.dataset.adRole !== undefined) await admin.change['ad-role'](el);

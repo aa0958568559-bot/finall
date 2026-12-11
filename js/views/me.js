@@ -2,7 +2,7 @@
 import { db, auth } from '../services/index.js';
 import { S, saveUser, selectSemester, courseName } from '../state.js';
 import { esc, toast } from '../ui.js';
-import { INTERESTS, TYPE_LABEL } from '../logic/schedule.js';
+import { INTERESTS } from '../logic/schedule.js';
 import { ROLE_LABEL } from '../logic/share.js';
 import { core } from '../core.js';
 
@@ -13,6 +13,21 @@ export function render() {
   const reports = S.ui.myReports || [];
   const next = selectSemester();
   const canStartNext = p.mode === 'semester' && p.semester < next;
+  const completed = new Set(p.completed || []);
+  const courseGroups = [
+    ['required', '必修', c => c.type === 'required' || c.category === '共同必修'],
+    ['elective', '選修', c => c.type === 'elective'],
+    ['general', '通識', c => c.type === 'general' && c.category !== '共同必修']
+  ];
+  const courseLabel = c => `${esc(c.name)}（${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}）`;
+  const uncheckedCourses = courseGroups.map(([, label, matches]) => {
+    const courses = S.catalog.courses.filter(c => matches(c) && !completed.has(c.id));
+    return `<section class="completed-group"><h3>${label} <span class="small muted">${courses.length} 門可勾選</span></h3>${courses.length ? `<div class="two-col">${courses.map(c => `<label class="row small check"><input type="checkbox" name="completed" value="${c.id}"> ${courseLabel(c)}</label>`).join('')}</div>` : '<p class="small muted">目前沒有可勾選的課程。</p>'}</section>`;
+  }).join('');
+  const checkedCourses = courseGroups.map(([, label, matches]) => {
+    const courses = S.catalog.courses.filter(c => matches(c) && completed.has(c.id));
+    return courses.length ? `<section class="completed-group"><h3>${label}</h3><div class="two-col">${courses.map(c => `<label class="row small check"><input type="checkbox" name="completed" value="${c.id}" checked> ${courseLabel(c)}</label>`).join('')}</div></section>` : '';
+  }).join('');
   return `
     <div class="page-head"><div><h1>我的</h1><p class="muted">${esc(p.name)}・${esc(p.studentId)}・${p.entryYear} 級・${ROLE_LABEL[p.role]}・${esc(p.email)}</p></div></div>
     <div class="grid grid-2">
@@ -28,9 +43,14 @@ export function render() {
         </form>
       </div>
       <div class="card">
-        <h2>已修課程</h2>
+        <div class="card-head"><h2>已修課程</h2><span class="small muted">分必修、選修、通識整理</span></div>
         <form data-form="completed">
-          <div class="two-col" style="margin:8px 0 16px">${S.catalog.courses.map(c => `<label class="row small check"><input type="checkbox" name="completed" value="${c.id}" ${(p.completed || []).includes(c.id) ? 'checked' : ''}> ${esc(c.name)}（${TYPE_LABEL[c.type]}・${c.creditsUnknown ? '學分待確認' : c.credits}）</label>`).join('')}</div>
+          <p class="small muted">勾選這學期以前修完的課；已確認的課會收在下方，需要更正時再展開修改。</p>
+          ${uncheckedCourses}
+          <details class="completed-archive" style="margin:14px 0">
+            <summary>已勾選（已修）・${completed.size} 門</summary>
+            ${checkedCourses || '<p class="small muted">目前還沒有已修課程。</p>'}
+          </details>
           <button class="btn">儲存</button>
         </form>
       </div>
