@@ -1,6 +1,6 @@
 // 地科系官方資料：依「地球科學學系應修科目表」111～115 學年度入學新生適用版整理
 // ⚠ 課程、學分、類別、畢業門檻來自應修科目表；各學期的上課時段與授課教授學校尚未公告，
-//   這裡產生的開課時段是「示範時段」（teacher 標示為「待公告」），請管理員依選課系統公告修改。
+//   115-2 的上課時段已依選課系統課表填入；其餘學期仍是「示範時段」（teacher 標示為「待公告」），請管理員依選課系統公告修改。
 
 // [id, 課名, 課號, 學分, 類別, 分類, 建議年級, 學期, 核心選修領域, 領域標籤, 抵用]
 const C = [
@@ -211,6 +211,30 @@ const PROGRAMS = [...MODULES,
   { id: 'p-rs', name: '遙測相關課程（地科院、理工院、資電院、生醫理工院、遙測學程）', kind: '學分學程', need: 16, courses: [], note: '畢業條件三擇一；採計課程以學程公告為準' }
 ];
 
+// 115-2 實際上課時段（依選課系統課表截圖）：'星期:節次'，節次 1–9、Z、A、B；每節 50 分鐘
+const PERIOD = { 1: '08:00', 2: '09:00', 3: '10:00', 4: '11:00', Z: '12:00', 5: '13:00', 6: '14:00', 7: '15:00', 8: '16:00', 9: '17:00', A: '18:00', B: '19:00' };
+const REAL_1152 = {
+  gp7024: '1:12', gp3034: '1:2 2:56', gp3088: '1:345', gp5089: '1:34', gp4024: '1:34 3:2', gp3085: '1:567', gp5028: '1:5',
+  gp5088: '1:56', gp5060: '1:56', gp5041: '1:678', gp6007: '1:67', gp1020: '1:7', gp5069: '1:789', gp2035: '1:8 5:67',
+  gp5026: '1:89', gp2020: '2:2 5:12', gp5024: '2:34Z', gp5058: '2:34', gp8014: '2:34', gp5034: '2:56', gp5039: '2:56',
+  gp7019: '2:56', gp3019: '2:789', gp5062: '2:78', gp8009: '2:78', gp5052: '3:234', gp3024: '3:34 4:9', gp5032: '3:34',
+  gp3063: '3:34Z', gp2032: '3:56', gp7036: '3:56', gp2065: '3:56', gp2067: '3:78', gp3053: '3:789', gp3072: '3:789',
+  gp3012: '3:8 4:12', vector: '3:AB', gp4010: '4:34', gp3013: '4:34', gp2059: '4:34', gp5012: '4:56', gp5022: '4:56',
+  gp6004: '4:56', gp6006: '4:56', gp7004: '4:56', gp8016: '4:56', gp8018: '4:56', gp4070: '4:678', gp5014: '5:12',
+  gp3096: '5:34', gp7001: '5:34', gp4088: '5:Z', gp2068: '5:56', gp3036: '5:56', gp5043: '5:56', gp5080: '5:56',
+  gp5008: '5:678', gp2057: '5:789', gp3028: '5:78', gp5082: '5:78'
+};
+const ORDER = '1234Z56789AB';
+function realSlots(code) {
+  return code.split(' ').map(part => {
+    const [d, ps] = part.split(':');
+    const sorted = [...ps].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+    const last = PERIOD[sorted[sorted.length - 1]];
+    const [h] = last.split(':').map(Number);
+    return { day: Number(d), start: PERIOD[sorted[0]], end: `${String(h).padStart(2, '0')}:50` };
+  });
+}
+
 // 示範時段：只為了讓選課助手、衝堂檢查可以操作，正式上線前由管理員依選課系統修改
 const STARTS = ['08:00', '10:00', '13:00', '15:00'];
 function demoSlots(i, credits) {
@@ -229,7 +253,12 @@ export function buildOfficial(years = [115]) {
     grade, terms: [2], coreGroup: '', tags, equivalents: [], prereq: '', order: courses.length
   }));
   const offerings = [];
-  const add = (c, i, sem) => offerings.push({ id: `${c.id}@${sem}`, courseId: c.id, semester: sem, teacher: '待公告', room: '', slots: demoSlots(i, c.credits || 2), demo: true });
+  const add = (c, i, sem) => {
+    const real = sem === '115-2' && REAL_1152[c.id];
+    offerings.push(real
+      ? { id: `${c.id}@${sem}`, courseId: c.id, semester: sem, teacher: '待公告', room: '', slots: realSlots(real), demo: false }
+      : { id: `${c.id}@${sem}`, courseId: c.id, semester: sem, teacher: '待公告', room: '', slots: demoSlots(i, c.credits || 2), demo: true });
+  };
   years.forEach(y => {
     // 上學期：依應修科目表的建議學期
     courses.forEach((c, i) => { if (c.terms.includes(1) && c.category !== '共同必修' && !c.creditsUnknown) add(c, i, `${y}-1`); });
