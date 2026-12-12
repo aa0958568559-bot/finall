@@ -1,7 +1,7 @@
 // F04 選課助手、F05 不能上課的時段、F08 確定課程與模式切換
 import { S, saveUser, offeringsOf, courseName, ratingsMap } from '../state.js';
 import { esc, toast, timetable, empty } from '../ui.js';
-import { conflictsFor, equivalentHits, offeringOf, slotText, slotsText, toMin, TYPE_LABEL, DAY_LABEL } from '../logic/schedule.js';
+import { conflictsFor, equivalentCourseIds, equivalentHits, offeringOf, slotText, slotsText, toMin, TYPE_LABEL, DAY_LABEL } from '../logic/schedule.js';
 import { programsOf, sumCredits } from '../logic/credits.js';
 import { gradeRequiredIds, isGradeRequired, prefillRequiredPlan } from '../logic/requirements.js';
 import { core } from '../core.js';
@@ -31,7 +31,7 @@ export function render() {
   const offerings = offeringsOf(p.semester);
   const ratings = ratingsMap();
   const required = gradeRequiredIds(p, S.catalog, p.semester);
-  const selectedRequired = required.filter(id => plan.includes(id) || (S.courseMap[id]?.equivalents || []).some(other => plan.includes(other)));
+  const selectedRequired = required.filter(id => plan.includes(id) || equivalentCourseIds(S.courseMap[id], S.courseMap).some(other => plan.includes(other)));
   const requiredPreview = prefillRequiredPlan(p, S.catalog, p.semester);
   const mine = new Set((p.programs || []).flatMap(id => S.catalog.programs.find(x => x.id === id)?.courses || []));
   const q = f.q.trim();
@@ -48,14 +48,14 @@ export function render() {
     const progs = programsOf(S.catalog.programs, c.id);
     const myProgs = progs.filter(pr => (p.programs || []).includes(pr.id));
     const cf = conflictsFor(c.id, plan, offerings, unavailable);
-    const eqDone = equivalentHits(c, completed);
-    const eqPlan = equivalentHits(c, plan.filter(id => id !== c.id));
+    const eqDone = equivalentHits(c, completed, S.courseMap);
+    const eqPlan = equivalentHits(c, plan.filter(id => id !== c.id), S.courseMap);
     const warns = [];
     if (!inPlan && cf.courses.length) warns.push(`與 ${cf.courses.map(courseName).join('、')} 衝堂`);
     if (cf.blocked.length) warns.push(`撞到不能上課的時段：${cf.blocked.map(b => b.label).join('、')}`);
     if (!done && eqDone.length) warns.push(`已修過可互相抵用的 ${eqDone.map(courseName).join('、')}，只能採計一門`);
     if (eqPlan.length) warns.push(`與已排的 ${eqPlan.map(courseName).join('、')} 可互相抵用，只能採計一門`);
-    const eq = (c.equivalents || []).map(courseName).filter(Boolean).join('、');
+    const eq = equivalentCourseIds(c, S.courseMap).map(courseName).filter(Boolean).join('、');
     const r = ratings[c.id];
     return `<div class="course ${inPlan ? 'in-plan' : ''} ${done ? 'done' : ''}">
       <div class="grow">
@@ -131,7 +131,7 @@ export async function togglePlan(id, { silentAdd = false } = {}) {
     const exclusionKey = `${p.semester}:${p.grade}`;
     const currentExcluded = p.requiredExcluded?.key === exclusionKey ? p.requiredExcluded.ids || [] : [];
     const gradeRequired = gradeRequiredIds(p, S.catalog, p.semester);
-    const requiredId = gradeRequired.find(requiredId => requiredId === id || (S.courseMap[requiredId]?.equivalents || []).includes(id));
+    const requiredId = gradeRequired.find(requiredId => requiredId === id || equivalentCourseIds(S.courseMap[requiredId], S.courseMap).includes(id));
     const patch = { plan: plan.filter(x => x !== id) };
     if (requiredId) patch.requiredExcluded = { key: exclusionKey, ids: [...new Set([...currentExcluded, requiredId])] };
     await saveUser(patch);
@@ -147,11 +147,11 @@ export async function togglePlan(id, { silentAdd = false } = {}) {
   const exclusionKey = `${p.semester}:${p.grade}`;
   const currentExcluded = p.requiredExcluded?.key === exclusionKey ? p.requiredExcluded.ids || [] : [];
   const gradeRequired = S.catalog.courses.filter(c => isGradeRequired(c, p.grade)).map(c => c.id);
-  const resolvedRequired = gradeRequired.filter(requiredId => requiredId === id || (S.courseMap[requiredId]?.equivalents || []).includes(id));
+  const resolvedRequired = gradeRequired.filter(requiredId => requiredId === id || equivalentCourseIds(S.courseMap[requiredId], S.courseMap).includes(id));
   const patch = { plan: [...plan, id] };
   if (resolvedRequired.length) patch.requiredExcluded = { key: exclusionKey, ids: currentExcluded.filter(excluded => !resolvedRequired.includes(excluded)) };
   await saveUser(patch);
-  const eq = equivalentHits(c, [...(p.completed || []), ...plan]);
+  const eq = equivalentHits(c, [...(p.completed || []), ...plan], S.courseMap);
   if (!silentAdd) toast(eq.length ? `已加入 ${c.name}，但與 ${courseName(eq[0])} 可互相抵用，只能採計一門` : `已加入 ${c.name}`);
   return true;
 }

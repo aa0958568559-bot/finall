@@ -1,6 +1,6 @@
 // 模擬 AI 服務：用固定規則模擬 Gemini 的回覆
 // 12/11 換成 Firebase AI Logic（Gemini），對外的函式與回傳格式不變。
-import { conflictsFor, offeringOf, overlap, toMin } from '../../logic/schedule.js';
+import { conflictsFor, equivalentCourseIds, offeringOf, overlap, toMin } from '../../logic/schedule.js';
 
 const wait = (ms = 700) => new Promise(r => setTimeout(r, ms));
 
@@ -64,9 +64,13 @@ export async function suggestPlans({ semester, catalog, profile, prefs, ratings 
   const okSlot = o => !o.slots.some(s => avoidDays.includes(s.day) || (prefs.avoidEarly && toMin(s.start) < 540));
 
   // 一定要修的課先檢查
-  const must = prefs.must.filter(id => !completed.has(id));
+  const must = prefs.must.filter(id => !completed.has(id) && !equivalentCourseIds(courseMap[id], courseMap).some(other => completed.has(other)));
   const notOffered = must.filter(id => !offeringOf(offerings, id));
   if (notOffered.length) return { error: `${notOffered.map(id => courseMap[id]?.name).join('、')} 本學期沒有開課。` };
+  for (let i = 0; i < must.length; i++) {
+    const duplicate = must.slice(i + 1).find(id => equivalentCourseIds(courseMap[must[i]], courseMap).includes(id));
+    if (duplicate) return { error: `「一定要修」的 ${courseMap[must[i]].name} 和 ${courseMap[duplicate].name} 可互相抵用，請保留其中一門。` };
+  }
   for (let i = 0; i < must.length; i++) for (let j = i + 1; j < must.length; j++) {
     if (conflictsFor(must[i], [must[j]], offerings).courses.length)
       return { error: `「一定要修」的 ${courseMap[must[i]].name} 和 ${courseMap[must[j]].name} 衝堂，請先拿掉其中一門。` };
@@ -76,7 +80,7 @@ export async function suggestPlans({ semester, catalog, profile, prefs, ratings 
 
   const candidates = offerings.map(o => courseMap[o.courseId]).filter(c => c &&
     !completed.has(c.id) && !prefs.never.includes(c.id) && !must.includes(c.id) &&
-    !(c.equivalents || []).some(e => completed.has(e)) &&
+    !equivalentCourseIds(c, courseMap).some(e => completed.has(e) || must.includes(e)) &&
     !conflictsFor(c.id, [], offerings, unavailable).blocked.length && okSlot(offeringOf(offerings, c.id)));
 
   const progCount = id => catalog.programs.filter(p => p.courses.includes(id)).length;
@@ -98,7 +102,7 @@ export async function suggestPlans({ semester, catalog, profile, prefs, ratings 
     [...candidates].filter(c => !exclude.includes(c.id)).sort((a, b) => st.score(b.id) - st.score(a.id)).forEach(c => {
       if (credits + c.credits > maxC) return;
       if (conflictsFor(c.id, chosen, offerings).courses.length) return;
-      if ((c.equivalents || []).some(e => chosen.includes(e))) return;
+      if (equivalentCourseIds(c, courseMap).some(e => chosen.includes(e))) return;
       chosen.push(c.id);
       credits += c.credits;
     });

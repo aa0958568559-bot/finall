@@ -2,7 +2,7 @@
 // 函式名稱與回傳格式和模擬版相同。Gemini 沒有回應或格式不對時，改用模擬版的規則計算，畫面不會卡住。
 import { app, SDK } from './app.js';
 import * as rule from '../mock/ai.js';
-import { conflictsFor, EXAM_TYPES } from '../../logic/schedule.js';
+import { conflictsFor, equivalentCourseIds, EXAM_TYPES } from '../../logic/schedule.js';
 const { getAI, getGenerativeModel, GoogleAIBackend } = await import(`${SDK}/firebase-ai.js`);
 
 const MODEL = 'gemini-3.8-flash';   // 免費層可用（不需綁帳單）
@@ -95,7 +95,9 @@ export async function suggestPlans(args) {
     const completed = new Set(profile.completed || []);
     const unavailable = profile.unavailable || [];
     const DAY = ['', '一', '二', '三', '四', '五', '六', '日'];
-    const cands = offerings.filter(o => courseMap[o.courseId] && !completed.has(o.courseId) && !prefs.never.includes(o.courseId))
+    const must = prefs.must.filter(id => !completed.has(id) && !equivalentCourseIds(courseMap[id], courseMap).some(other => completed.has(other)));
+    const cands = offerings.filter(o => courseMap[o.courseId] && !completed.has(o.courseId) && !prefs.never.includes(o.courseId) &&
+      !equivalentCourseIds(courseMap[o.courseId], courseMap).some(id => completed.has(id) || must.includes(id)))
       .map(o => {
         const c = courseMap[o.courseId];
         const r = ratings[c.id];
@@ -104,7 +106,7 @@ export async function suggestPlans(args) {
     const progs = catalog.programs.map(p => `${p.id}｜${p.name}｜課程:${p.courses.join(',')}`).join('\n');
     const r = await askJSON(`請幫地科系學生排 ${semester} 學期的選課組合，產生 2～3 套不同取向的組合。
 學生：${profile.grade ? `大${'一二三四'[profile.grade - 1] || profile.grade}` : ''}，興趣：${(profile.interests || []).join('、') || '未填'}，目標學程：${(profile.programs || []).join(',') || '無'}
-一定要修：${prefs.must.join(',') || '無'}；負擔：${prefs.load}（輕鬆12-15、適中16-19、衝刺20-24學分）${prefs.avoidEarly ? '；避開 9 點前的課' : ''}${(prefs.avoidDays || []).length ? `；空出週${prefs.avoidDays.map(d => DAY[d]).join('、週')}` : ''}
+一定要修：${must.join(',') || '無'}；負擔：${prefs.load}（輕鬆12-15、適中16-19、衝刺20-24學分）${prefs.avoidEarly ? '；避開 9 點前的課' : ''}${(prefs.avoidDays || []).length ? `；空出週${prefs.avoidDays.map(d => DAY[d]).join('、週')}` : ''}
 不能上課的時段：${unavailable.map(u => `週${DAY[u.day]}${u.start}-${u.end}`).join('、') || '無'}
 可選的課（id｜課名｜學分｜類別｜建議年級｜時段｜領域｜學長姐評價）：
 ${cands}
@@ -112,7 +114,6 @@ ${cands}
 ${progs}
 規則：每套都要包含全部「一定要修」的課；同一套內的課時段不能重疊，也不能撞到不能上課的時段；總學分盡量落在負擔範圍內。
 回傳：{"plans":[{"title":"四到六個字的取向名稱","courses":["課程id"],"reason":"一兩句推薦理由"}]}`);
-    const must = prefs.must.filter(id => !completed.has(id));
     const seen = new Set();
     const plans = (r.plans || []).map(p => {
       const ids = [...new Set((p.courses || []).filter(id => courseMap[id] && offerings.some(o => o.courseId === id)))];
@@ -122,6 +123,7 @@ ${progs}
       if (!p.ids.length || seen.has(key)) return false;
       seen.add(key);
       return must.every(id => p.ids.includes(id)) && p.ids.every(id => !prefs.never.includes(id) && !completed.has(id) &&
+        !equivalentCourseIds(courseMap[id], courseMap).some(other => completed.has(other) || p.ids.includes(other)) &&
         !conflictsFor(id, p.ids, offerings, unavailable).courses.length && !conflictsFor(id, [], offerings, unavailable).blocked.length);
     }).map(p => {
       const credits = p.ids.reduce((s, id) => s + courseMap[id].credits, 0);

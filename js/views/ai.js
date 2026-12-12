@@ -2,7 +2,7 @@
 import { ai } from '../services/index.js';
 import { S, saveUser, offeringsOf, courseName, ratingsMap } from '../state.js';
 import { esc, toast, empty } from '../ui.js';
-import { offeringOf, slotsText, slotText, DAY_LABEL } from '../logic/schedule.js';
+import { equivalentCourseIds, offeringOf, slotsText, slotText, DAY_LABEL } from '../logic/schedule.js';
 import { requiredMustIds, prefillRequiredPlan } from '../logic/requirements.js';
 import { core } from '../core.js';
 
@@ -39,7 +39,7 @@ export function render() {
   const chips = (key) => pr[key].length
     ? manualPrefs()[key].map(id => `<button class="chip on" data-action="ai-remove" data-k="${key}" data-v="${id}" aria-label="移除 ${esc(courseName(id))}">${esc(courseName(id))} ✕</button>`).join('') || '<span class="small muted">（未設定）</span>'
     : '<span class="small muted">（未設定）</span>';
-  const addSel = key => `<select class="input small-input" data-ai-add="${key}" aria-label="新增${key === 'must' ? '一定要修' : '一定不修'}的課"><option value="">＋ 新增課程</option>${options.filter(id => !pr.must.includes(id) && !pr.never.includes(id)).map(id => `<option value="${id}">${esc(courseName(id))}</option>`).join('')}</select>`;
+  const addSel = key => `<select class="input small-input" data-ai-add="${key}" aria-label="新增${key === 'must' ? '一定要修' : '一定不修'}的課"><option value="">＋ 新增課程</option>${options.filter(id => !pr.must.includes(id) && !pr.never.includes(id) && !equivalentCourseIds(S.courseMap[id], S.courseMap).some(other => pr.must.includes(other) || pr.never.includes(other))).map(id => `<option value="${id}">${esc(courseName(id))}</option>`).join('')}</select>`;
   const extra = [...(pr.avoidEarly ? ['避開早上 9 點前的課'] : []), ...pr.avoidDays.map(d => `空出${DAY_LABEL[d]}`)];
 
   const left = `<div class="card">

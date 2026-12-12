@@ -59,10 +59,13 @@ export function render() {
   (p.plan || []).forEach(id => { const o = offeringOf(offerings, id); if (o) o.slots.filter(s => s.day === today).forEach(s => todays.push({ id, o, s })); });
   todays.sort((a, b) => toMin(a.s.start) - toMin(b.s.start));
   const todayText = ymd(new Date());
-  const weekEnd = parseYmd(todayText); weekEnd.setDate(weekEnd.getDate() + 7);
+  const weekEnd = parseYmd(todayText); weekEnd.setDate(weekEnd.getDate() + 6);
   const upcoming = S.events.flatMap(e => eventOccurrences(e, todayText, ymd(weekEnd)).map(occurrence => ({ ...occurrence, n: daysUntil(occurrence.date) })))
     .sort((a, b) => a.n - b.n || (a.time || '').localeCompare(b.time || ''));
   const nextExam = upcoming.find(e => ['小考', '期中考', '期末考'].includes(e.type));
+  const nextCourse = nextExam ? encodeURIComponent(nextExam.courseId) : '';
+  const cramHref = nextExam ? `#/exams?course=${nextCourse}&cram=1` : '#/exams';
+  const courseExamsHref = nextExam ? `#/exams?course=${nextCourse}` : '#/exams';
 
   return `
     <div class="page-head"><div><div class="hello">${hi}，${esc(p.name)}！${todays.length ? `今天有 ${todays.length} 堂課` : '今天沒有課'}</div><p class="muted">${esc(p.semester)} 學期中・加油，你一定可以順順的</p></div></div>
@@ -81,7 +84,7 @@ export function render() {
       <div class="card hero">
         <h2>考前衝刺</h2>
         ${nextExam ? `<p><b>${esc(courseName(nextExam.courseId))}${esc(nextExam.type)}</b>${nextExam.n === 0 ? '就是今天，加油！' : `還有 <b class="big-num">${nextExam.n}</b> 天`}</p>` : '<p>最近 7 天沒有考試，可以先翻翻考古題，平常就打好底。</p>'}
-        <div class="row"><a class="btn" href="#/exams?course=${nextExam ? nextExam.courseId : ''}&cram=1">開始臨時抱佛腳</a><a class="btn ghost" href="#/exams?course=${nextExam ? nextExam.courseId : ''}">看歷年考古題</a></div>
+        <div class="row"><a class="btn" href="${cramHref}">${nextExam ? '開始這門課的複習' : '選課開始複習'}</a><a class="btn ghost" href="${courseExamsHref}">${nextExam ? '看這門課的歷年考古題' : '瀏覽考古題'}</a></div>
       </div>
     </div>`;
 }

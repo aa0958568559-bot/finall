@@ -90,7 +90,8 @@ function shell(active, content) {
     : `<span class="status-pill">${esc(u.semester)} 選課中</span>`;
   const planningNav = u.mode === 'semester' ? NAV.filter(([k]) => !['select', 'ai'].includes(k)) : NAV;
   const nav = isAdmin() ? [...planningNav, ['admin', '管理後台']] : planningNav;
-  const bottom = u.mode === 'semester' ? BOTTOM.filter(([k]) => k !== 'select') : BOTTOM;
+  const baseBottom = u.mode === 'semester' ? BOTTOM.filter(([k]) => k !== 'select') : BOTTOM;
+  const bottom = isAdmin() ? [...baseBottom, ['admin', '管理']] : baseBottom;
   return `<div class="shell ${navCollapsed() ? 'nav-collapsed' : ''}">
     <aside class="sidebar">
       <a class="brand" href="#/home"><div class="brand-logo"><span></span><span></span><span></span><span></span></div>中央地科順起來</a>

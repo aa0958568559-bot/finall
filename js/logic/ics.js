@@ -24,10 +24,12 @@ export function buildIcs(classes, events, { weeks = 18, today = new Date() } = {
     const [Y, M, D] = e.date.split('-').map(Number);
     const day = new Date(Y, M - 1, D);
     const start = e.time || '09:00';
-    const endMin = Math.min(toMin(start) + 60, 23 * 60 + 59);
+    const endDate = new Date(day);
+    endDate.setMinutes(toMin(start) + 60);
+    const endTime = `${pad(endDate.getHours())}:${pad(endDate.getMinutes())}`;
     lines.push('BEGIN:VEVENT', `UID:event-${e.id}@dike`, `DTSTAMP:${stamp}`,
       `DTSTART;TZID=Asia/Taipei:${local(day, start)}`,
-      `DTEND;TZID=Asia/Taipei:${local(day, `${pad(Math.floor(endMin / 60))}:${pad(endMin % 60)}`)}`,
+      `DTEND;TZID=Asia/Taipei:${local(endDate, endTime)}`,
       `SUMMARY:${esc(e.label)}`);
     if (e.repeatUntil) lines.push(`RRULE:FREQ=WEEKLY;UNTIL=${e.repeatUntil.replace(/-/g, '')}T155959Z`);
     if (e.remind) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:明天要注意', 'TRIGGER:-P1D', 'END:VALARM');

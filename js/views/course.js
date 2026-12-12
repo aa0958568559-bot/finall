@@ -2,7 +2,7 @@
 import { db } from '../services/index.js';
 import { S, refresh, offeringsOf, courseName, publicReviews, teacherHistory, latestTeacherHistory } from '../state.js';
 import { esc, toast, openModal, closeModal, modalHead, stars } from '../ui.js';
-import { offeringOf, slotsText, TYPE_LABEL, GRADES, semYear } from '../logic/schedule.js';
+import { equivalentCourseIds, offeringOf, slotsText, TYPE_LABEL, GRADES, semYear } from '../logic/schedule.js';
 import { programsOf, ratingSummary } from '../logic/credits.js';
 import { togglePlan } from './select.js';
 import { core } from '../core.js';
@@ -30,7 +30,7 @@ export function openCourse(id, tab = 'info') {
   const history = teacherHistory(id);
   const examCount = S.exams.filter(e => e.courseId === id && e.status === 'approved').length;
   const latest = S.exams.filter(e => e.courseId === id && e.status === 'approved').reduce((m, e) => Math.max(m, e.year), 0);
-  const eq = (c.equivalents || []).map(courseName).join('、') || '無';
+  const eq = equivalentCourseIds(c, S.courseMap).map(courseName).join('、') || '無';
   const inPlan = (p.plan || []).includes(id);
   const done = (p.completed || []).includes(id);
 

@@ -58,7 +58,20 @@ export function clashPairs(ids, offerings) {
   return pairs;
 }
 
-export const equivalentHits = (course, ids) => (course.equivalents || []).filter(id => ids.includes(id));
+export function equivalentCourseIds(course, courseMap = {}) {
+  if (!course) return [];
+  const ids = new Set(course.equivalents || []);
+  Object.values(courseMap).forEach(other => {
+    if (other.id !== course.id && (other.equivalents || []).includes(course.id)) ids.add(other.id);
+  });
+  ids.delete(course.id);
+  return [...ids];
+}
+
+export const equivalentHits = (course, ids, courseMap = {}) => {
+  const selected = new Set(ids);
+  return equivalentCourseIds(course, courseMap).filter(id => selected.has(id));
+};
 
 // ---------- 日期 ----------
 const pad = n => String(n).padStart(2, '0');

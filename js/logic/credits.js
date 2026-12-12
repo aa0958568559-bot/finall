@@ -1,4 +1,5 @@
 // 邏輯層：學分、學程、評價平均
+import { equivalentCourseIds } from './schedule.js';
 
 // 互相抵用的課只採計一門（取學分高者）
 export function countable(ids, courseMap) {
@@ -10,7 +11,7 @@ export function countable(ids, courseMap) {
       if (seen.has(c.id)) return;
       out.push(c);
       seen.add(c.id);
-      (c.equivalents || []).forEach(e => seen.add(e));
+      equivalentCourseIds(c, courseMap).forEach(e => seen.add(e));
     });
   return out;
 }
@@ -30,7 +31,8 @@ export function graduationProgress(profile, courseMap, graduation) {
   // 管理員還沒建立畢業門檻時，以 0 顯示，畫面不會壞掉
   const rule = graduationRule(graduation, profile.entryYear) || { total: 0, groups: { required: 0, elective: 0, general: 0 } };
   const done = countable(profile.completed || [], courseMap);
-  const doing = countable(doingIds(profile), courseMap).filter(c => !done.some(d => (d.equivalents || []).includes(c.id)));
+  const doneIds = new Set(done.flatMap(c => [c.id, ...equivalentCourseIds(c, courseMap)]));
+  const doing = countable(doingIds(profile), courseMap).filter(c => !doneIds.has(c.id));
   const sum = (list, type) => list.filter(c => !type || c.type === type).reduce((s, c) => s + c.credits, 0);
   return {
     total: { need: rule.total, done: sum(done), doing: sum(doing) },
@@ -60,7 +62,7 @@ export function programProgress(program, profile, courseMap) {
   const completed = profile.completed || [];
   const doing = doingIds(profile);
   const done = countable(completed.filter(id => program.courses.includes(id)), courseMap);
-  const doneIds = new Set(done.flatMap(c => [c.id, ...(c.equivalents || [])]));
+  const doneIds = new Set(done.flatMap(c => [c.id, ...equivalentCourseIds(c, courseMap)]));
   const doingC = countable(doing.filter(id => program.courses.includes(id) && !doneIds.has(id)), courseMap);
   const planned = new Set([...completed, ...(profile.plan || [])]);
   return {
