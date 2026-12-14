@@ -361,6 +361,7 @@ legend { font-weight: 500; font-size: .9rem; margin-bottom: 6px; }
 .opt.right { background: var(--green-soft); border-color: var(--green); }
 .opt.wrong { background: var(--amber-soft); border-color: var(--amber); }
 .opt:disabled { cursor: default; color: var(--text); }
+.page-nav { position: sticky; top: -24px; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #fff; padding: 8px 0; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
 .pages { display: flex; flex-direction: column; gap: 12px; }
 .pages img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
 .dropzone { display: block; border: 2px dashed var(--sand); border-radius: 14px; padding: 18px; text-align: center; cursor: pointer; margin-bottom: 16px; background: var(--sand-soft); }

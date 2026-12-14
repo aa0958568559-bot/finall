@@ -45,6 +45,8 @@ export function render() {
     const allWithExams = byCourse.filter(x => x.list.length)
       .sort((a, b) => Number((S.user.completed || []).includes(b.c.id)) - Number((S.user.completed || []).includes(a.c.id)));
     const completed = new Set(S.user.completed || []);
+    // 預設先看已修課程；還沒有任何已修課程有考古題時，自動改成顯示全部，避免一進來就是空白頁
+    if (s.courseFilter === 'completed' && !s.filterTouched && !allWithExams.some(x => completed.has(x.c.id))) s.courseFilter = 'all';
     const has = allWithExams.filter(({ c }) => s.courseFilter === 'completed' ? completed.has(c.id)
       : s.courseFilter === 'required' ? c.type === 'required' || c.category === '共同必修'
       : s.courseFilter === 'other' ? ['elective', 'general'].includes(c.type) && c.category !== '共同必修' : true);
@@ -202,9 +204,26 @@ async function viewExam(id) {
     openModal(`${modalHead(`${courseName(e.courseId)} ${e.year ? e.year + ' 學年度' : '（年份不詳）'} ${e.examType}`)}
       <p class="muted small" style="margin-top:-8px">${e.title ? esc(e.title) + '・' : ''}${e.teacher ? esc(e.teacher) + '・' : ''}${e.pageCount} 頁・已被 ${count} 人使用</p>
       ${notes.length ? notes.map(n => `<div class="card soft note"><b>學長姐重點</b><p>${esc(n.text)}</p></div>`).join('') : ''}
-      <div class="pages">${pages.map((src, i) => `<img src="${src}" alt="第 ${i + 1} 頁" loading="lazy">`).join('')}</div>`, true);
+      ${pages.length > 1 ? `<div class="page-nav" role="toolbar" aria-label="翻頁"><button class="btn ghost small" data-action="pg-move" data-d="-1">← 上一頁</button><span class="small muted" data-page-label>第 1 / ${pages.length} 頁</span><button class="btn ghost small" data-action="pg-move" data-d="1">下一頁 →</button></div>` : ''}
+      <div class="pages">${pages.map((src, i) => `<img src="${src}" alt="第 ${i + 1} 頁" data-page="${i}" loading="lazy">`).join('')}</div>`, true);
+    trackPage();
     core.render();
   } catch (err) { closeModal(); toast(err.message); }
+}
+
+// 考古題檢視：可以往下連續捲動閱讀，也可以用「上一頁／下一頁」逐頁跳
+function currentPage(box) {
+  const imgs = [...box.querySelectorAll('.pages img')];
+  const top = box.getBoundingClientRect().top + 60;
+  let cur = 0;
+  imgs.forEach((im, i) => { if (im.getBoundingClientRect().top <= top + 4) cur = i; });
+  return { imgs, cur };
+}
+function trackPage() {
+  const box = document.querySelector('.modal'); const label = box && box.querySelector('[data-page-label]');
+  if (!label) return;
+  const upd = () => { const { imgs, cur } = currentPage(box); label.textContent = `第 ${cur + 1} / ${imgs.length} 頁`; };
+  box.addEventListener('scroll', upd, { passive: true });
 }
 
 // ---------- 上傳考古題 ----------
@@ -257,7 +276,7 @@ function renderUpload() {
         </div>
         <button type="button" class="btn ghost small" data-action="up-remove" data-i="${i}">移除</button>
       </div>`).join('')}
-      ${up.items.length ? `${shareFields()}<button class="btn block" ${up.items.some(it => !it.meta && !it.error) ? 'disabled' : ''}>送出審核</button>` : ''}
+      ${up.items.length ? `${shareFields()}<button class="btn block" ${up.items.some(it => !it.meta && !it.error) ? 'disabled' : ''}>送出審核</button>` : '<p class="warn small" role="status">請先選擇至少一個照片或 PDF 檔案，才能送出審核。</p><button class="btn block" disabled>送出審核</button>'}
     </form>`, true);
 }
 
@@ -296,9 +315,14 @@ export const actions = {
   'ex-course'(el) { location.hash = `#/exams?course=${el.dataset.id}`; },
   'ex-back'() { S.ui.ex = { ...st(), course: '', cram: false }; location.hash = '#/exams'; },
   'ex-type'(el) { st().type = el.dataset.v; core.render(); },
-  'ex-filter'(el) { const s = st(); s.courseFilter = s.courseFilter === el.dataset.v ? 'all' : el.dataset.v; core.render(); },
+  'ex-filter'(el) { const s = st(); s.filterTouched = true; s.courseFilter = s.courseFilter === el.dataset.v ? 'all' : el.dataset.v; core.render(); },
   'ex-filter-reset'() { st().courseFilter = 'all'; core.render(); },
   'ex-view'(el) { viewExam(el.dataset.id); },
+  'pg-move'(el) {
+    const box = el.closest('.modal'); const { imgs, cur } = currentPage(box);
+    const next = imgs[Math.min(imgs.length - 1, Math.max(0, cur + Number(el.dataset.d)))];
+    if (next) box.scrollTo({ top: box.scrollTop + next.getBoundingClientRect().top - box.getBoundingClientRect().top - 56, behavior: 'smooth' });
+  },
   'cram-open'() { st().cram = true; core.render(); },
   'cram-close'() { st().cram = false; core.render(); },
   async 'cram-retry'() { await loadKit(); },
