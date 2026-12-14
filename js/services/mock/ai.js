@@ -79,6 +79,7 @@ export async function suggestPlans({ semester, catalog, profile, prefs, ratings 
   if (mustBlocked.length) return { error: `「一定要修」的 ${mustBlocked.map(id => courseMap[id].name).join('、')} 撞到你不能上課的時段。` };
 
   const candidates = offerings.map(o => courseMap[o.courseId]).filter(c => c &&
+    !c.creditsUnknown && !/^GP[5-9]/i.test(c.code || '') &&   // 研究所課程與學分待確認的課不主動推薦
     !completed.has(c.id) && !prefs.never.includes(c.id) && !must.includes(c.id) &&
     !equivalentCourseIds(c, courseMap).some(e => completed.has(e) || must.includes(e)) &&
     !conflictsFor(c.id, [], offerings, unavailable).blocked.length && okSlot(offeringOf(offerings, c.id)));

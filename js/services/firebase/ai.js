@@ -20,7 +20,11 @@ function imagePart(dataUrl) {
 
 async function askJSON(prompt, images = []) {
   const parts = [{ text: `${SYSTEM}\n\n${prompt}` }, ...images.map(imagePart).filter(Boolean)];
-  const res = await model.generateContent(parts);
+  // 免費層偶爾會很久沒回應：超過 40 秒就放棄，改用規則版，畫面不會一直卡在「排課中」
+  const res = await Promise.race([
+    model.generateContent(parts),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('Gemini 回應逾時')), 40000))
+  ]);
   const text = res.response.text().trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
   return JSON.parse(text);
 }
@@ -96,7 +100,9 @@ export async function suggestPlans(args) {
     const unavailable = profile.unavailable || [];
     const DAY = ['', '一', '二', '三', '四', '五', '六', '日'];
     const must = prefs.must.filter(id => !completed.has(id) && !equivalentCourseIds(courseMap[id], courseMap).some(other => completed.has(other)));
-    const cands = offerings.filter(o => courseMap[o.courseId] && !completed.has(o.courseId) && !prefs.never.includes(o.courseId) &&
+    // 研究所課程（GP5xxx 以上）和學分待確認的課不放進候選，除非學生指定要修；清單短一點，AI 回得快也比較準
+    const tooAdvanced = c => !must.includes(c.id) && (c.creditsUnknown || /^GP[5-9]/i.test(c.code || ''));
+    const cands = offerings.filter(o => courseMap[o.courseId] && !tooAdvanced(courseMap[o.courseId]) && !completed.has(o.courseId) && !prefs.never.includes(o.courseId) &&
       !equivalentCourseIds(courseMap[o.courseId], courseMap).some(id => completed.has(id) || must.includes(id)))
       .map(o => {
         const c = courseMap[o.courseId];
