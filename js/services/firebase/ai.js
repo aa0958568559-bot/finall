@@ -101,7 +101,9 @@ export async function suggestPlans(args) {
     const DAY = ['', '一', '二', '三', '四', '五', '六', '日'];
     const must = prefs.must.filter(id => !completed.has(id) && !equivalentCourseIds(courseMap[id], courseMap).some(other => completed.has(other)));
     // 研究所課程（GP5xxx 以上）和學分待確認的課不放進候選，除非學生指定要修；清單短一點，AI 回得快也比較準
-    const tooAdvanced = c => !must.includes(c.id) && (c.creditsUnknown || /^GP[5-9]/i.test(c.code || ''));
+    const gradeNo = g => ({ 大一: 1, 大二: 2, 大三: 3, 大四: 4 }[g] || 0);
+    const tooAdvanced = c => !must.includes(c.id) && (c.creditsUnknown || /^GP[5-9]/i.test(c.code || '') ||
+      (c.type === 'required' && gradeNo(c.grade) > Number(profile.grade || 4)));
     const cands = offerings.filter(o => courseMap[o.courseId] && !tooAdvanced(courseMap[o.courseId]) && !completed.has(o.courseId) && !prefs.never.includes(o.courseId) &&
       !equivalentCourseIds(courseMap[o.courseId], courseMap).some(id => completed.has(id) || must.includes(id)))
       .map(o => {

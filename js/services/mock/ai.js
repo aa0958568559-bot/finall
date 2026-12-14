@@ -51,6 +51,7 @@ export async function interpret(text, prefs, catalog) {
 // ---------- AI 選課：產生 2～3 套組合 ----------
 const LOAD_RANGE = { 輕鬆: [12, 15], 適中: [16, 19], 衝刺: [20, 24] };
 
+const gradeNo = g => ({ 大一: 1, 大二: 2, 大三: 3, 大四: 4 }[g] || 0);
 export async function suggestPlans({ semester, catalog, profile, prefs, ratings }) {
   await wait();
   const courseMap = Object.fromEntries(catalog.courses.map(c => [c.id, c]));
@@ -80,6 +81,7 @@ export async function suggestPlans({ semester, catalog, profile, prefs, ratings 
 
   const candidates = offerings.map(o => courseMap[o.courseId]).filter(c => c &&
     !c.creditsUnknown && !/^GP[5-9]/i.test(c.code || '') &&   // 研究所課程與學分待確認的課不主動推薦
+    !(c.type === 'required' && gradeNo(c.grade) > Number(profile.grade || 4)) &&   // 高年級的必修先不排
     !completed.has(c.id) && !prefs.never.includes(c.id) && !must.includes(c.id) &&
     !equivalentCourseIds(c, courseMap).some(e => completed.has(e) || must.includes(e)) &&
     !conflictsFor(c.id, [], offerings, unavailable).blocked.length && okSlot(offeringOf(offerings, c.id)));
