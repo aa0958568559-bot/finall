@@ -110,22 +110,22 @@ async function loadKit() {
     if (!exams.length && !notes.length && !s.cramMessages.some(m => m.role === 'user')) s.kit = 'none';
     else {
       const hasPersonalHints = s.cramMessages.some(m => m.role === 'user');
-      const cacheKey = `${courseId}__${examType}`;
+      const cacheKey = `${courseId}__${examType}__v2`;   // v2：舊版可能存到 AI 失敗時的簡易版，改用新鍵重新整理
       let kit = hasPersonalHints ? null : await db.getAiCache(S.account.uid, cacheKey);
-      if (!kit || kit.examType !== examType) {
+      if (!kit || kit.examType !== examType || kit.generic) {
         // 初次分析最多讀 8 頁；後續對話用已整理內容與文字線索更新，避免反覆讀取大圖片。
         const images = [];
         if (s.cramMessages.length <= 1) {
           const imageSources = [...exams.filter(e => e.examType === examType), ...exams.filter(e => e.examType !== examType)];
-          for (const e of imageSources.filter(x => x.uploaded).slice(0, 4)) {
-            try { images.push(...(await db.getExamPages(S.account.uid, e.id)).slice(0, 2)); } catch { /* 略過讀不到的 */ }
+          for (const e of imageSources.filter(x => x.uploaded).slice(0, 3)) {
+            try { images.push(...(await Promise.all((await db.getExamPages(S.account.uid, e.id)).slice(0, 2).map(shrink)))); } catch { /* 略過讀不到的 */ }
           }
         }
-        kit = await ai.cramKit(courseName(courseId), exams, notes, images.slice(0, 8), {
+        kit = await ai.cramKit(courseName(courseId), exams, notes, images.slice(0, 6), {
           examType, messages: s.cramMessages, previousKit
         });
         // 只共用沒有個人對話線索的基礎整理，避免把當年度個人資訊提供給其他使用者。
-        if (!hasPersonalHints) await db.saveAiCache(S.account.uid, cacheKey, kit);
+        if (!hasPersonalHints && !kit.generic) await db.saveAiCache(S.account.uid, cacheKey, kit);   // AI 失敗的簡易版不存，下次會重新請 AI 整理
       }
       if (S.ui.ex !== s || s.course !== courseId || s.cramType !== examType) return;
       s.kit = kit;
@@ -186,7 +186,8 @@ function cramCard() {
   }
   return `<div class="card hero">
     <div class="row between"><h2>🔥 臨時抱佛腳・${esc(s.cramType)}</h2><div class="row"><button class="btn ghost small" data-action="cram-reset" ${s.cramBusy ? 'disabled' : ''}>重新設定</button><button class="btn ghost small" data-action="cram-close">收起</button></div></div>
-    <p class="small muted">AI 參考 ${k.historyCount ?? k.basedOn} 份歷年考題，其中 ${k.basedOn} 份是${esc(s.cramType)}。同學提供的年度線索會用來調整本次複習，不會當成歷年統計。${k.generic ? '（資料較少，內容較簡略）' : ''}</p>
+    <p class="small muted">AI 參考 ${k.historyCount ?? k.basedOn} 份歷年考題，其中 ${k.basedOn} 份是${esc(s.cramType)}。同學提供的年度線索會用來調整本次複習，不會當成歷年統計。${k.aiFailed ? '' : k.generic ? '（資料較少，內容較簡略）' : ''}</p>
+    ${k.aiFailed ? '<p class="warn small" role="status">AI 這次沒有及時回應，下面只是簡易版。請稍等一下再按「重新設定」重新分析。</p>' : ''}
     <div class="tabs">${tabs.map(([v, l]) => `<button class="tab ${s.tab === v ? 'on' : ''}" data-action="cram-tab" data-v="${v}">${l}</button>`).join('')}</div>
     ${body}
   </div>${cramConversation(s)}`;
@@ -209,6 +210,21 @@ async function viewExam(id) {
     trackPage();
     core.render();
   } catch (err) { closeModal(); toast(err.message); }
+}
+
+// 送給 AI 前先把考卷縮小（長邊 1200、JPEG 品質 0.7），請求變小，AI 回得比較快
+function shrink(src) {
+  return new Promise(res => {
+    const im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 1200 / Math.max(im.width, im.height));
+      const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      res(c.toDataURL('image/jpeg', 0.7));
+    };
+    im.onerror = () => res(src);
+    im.src = src;
+  });
 }
 
 // 考古題檢視：可以往下連續捲動閱讀，也可以用「上一頁／下一頁」逐頁跳

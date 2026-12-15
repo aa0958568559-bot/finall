@@ -18,12 +18,12 @@ function imagePart(dataUrl) {
   return m ? { inlineData: { mimeType: m[1], data: m[2] } } : null;
 }
 
-async function askJSON(prompt, images = []) {
+async function askJSON(prompt, images = [], timeoutMs = 60000) {
   const parts = [{ text: `${SYSTEM}\n\n${prompt}` }, ...images.map(imagePart).filter(Boolean)];
-  // 免費層偶爾會很久沒回應：超過 40 秒就放棄，改用規則版，畫面不會一直卡在「排課中」
+  // 免費層偶爾會很久沒回應：超過時限（一般 60 秒、讀考卷圖片 150 秒）就放棄，改用規則版，畫面不會一直卡在「排課中」
   const res = await Promise.race([
     model.generateContent(parts),
-    new Promise((_, reject) => setTimeout(() => reject(new Error('Gemini 回應逾時')), 40000))
+    new Promise((_, reject) => setTimeout(() => reject(new Error('Gemini 回應逾時')), timeoutMs))
   ]);
   const text = res.response.text().trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
   return JSON.parse(text);
@@ -173,7 +173,7 @@ ${previous}
 2. cards：重點速記卡 6～10 張，正面是題目或關鍵字，背面是簡短答案
 3. quiz：快問快答 10 題四選一，answer 是正確選項的索引（0～3），explain 一句解析
 內容要以這門課實際的考題與重點為準，不要編造與課程無關的內容。
-回傳：{"reply":"","must":[{"topic":"","count":0,"total":0}],"cards":[{"front":"","back":""}],"quiz":[{"q":"","options":["","","",""],"answer":0,"explain":""}]}`, images);
+回傳：{"reply":"","must":[{"topic":"","count":0,"total":0}],"cards":[{"front":"","back":""}],"quiz":[{"q":"","options":["","","",""],"answer":0,"explain":""}]}`, images, 150000);
     const must = (r.must || []).filter(x => x && x.topic).slice(0, 8).map(x => ({ topic: String(x.topic), count: Math.min(matchedExams.length, Math.max(0, Math.floor(Number(x.count) || 0))), total: matchedExams.length }));
     const cards = (r.cards || []).filter(c => c && c.front && c.back).slice(0, 10).map(c => [String(c.front), String(c.back)]);
     const quiz = (r.quiz || []).filter(q => q && q.q && Array.isArray(q.options) && q.options.length === 4 && q.answer >= 0 && q.answer <= 3)
@@ -182,6 +182,6 @@ ${previous}
     return { basedOn: matchedExams.length, historyCount: exams.length, examType, reply: String(r.reply || `已依照目前的${examType}考古題整理複習內容。`).slice(0, 400), must, cards, quiz, ai: true };
   } catch (e) {
     console.warn('Gemini 整理失敗，改用規則', e);
-    return rule.cramKit(courseName, exams, notes, { examType, messages });
+    return { ...(await rule.cramKit(courseName, exams, notes, { examType, messages })), aiFailed: true };
   }
 }
