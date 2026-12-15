@@ -14,6 +14,8 @@ export function render() {
   const next = selectSemester();
   const canStartNext = p.mode === 'semester' && p.semester < next;
   const completed = new Set(p.completed || []);
+  const reviewable = [...new Set([...(p.plan || []), ...(p.completed || [])])].filter(id => S.courseMap[id]);
+  const reviewed = new Set((S.reviews || []).filter(r => r.mine).map(r => r.courseId));
   const courseGroups = [
     ['required', '必修', c => c.type === 'required' || c.category === '共同必修'],
     ['elective', '選修', c => c.type === 'elective'],
@@ -53,6 +55,13 @@ export function render() {
           </details>
           <button class="btn">儲存</button>
         </form>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>⭐ 寫課程評價</h2><span class="small muted">不顯示姓名，審核後公開</span></div>
+        <p class="small muted">修過或正在修的課都可以評價，點課名就會打開評價表單。</p>
+        ${reviewable.length ? `<div class="chips">${reviewable.map(id => `<button class="chip ${reviewed.has(id) ? 'on' : ''}" data-action="detail" data-id="${id}" data-tab="review">${esc(courseName(id))}${reviewed.has(id) ? ' ✓' : ''}</button>`).join('')}</div>
+          ${reviewed.size ? '<p class="small muted" style="margin-top:8px">打勾的是你已經評價過的課，可以再點進去修改或補充。</p>' : ''}`
+          : '<p class="small muted">先在上方「已修課程」勾選修過的課，或在選課助手排好這學期的課，就能在這裡寫評價。</p>'}
       </div>
       <div class="card">
         <h2>學期狀態</h2>

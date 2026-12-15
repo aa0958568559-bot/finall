@@ -91,7 +91,8 @@ export function render() {
 
   return `${head}
     <div class="row" style="margin-bottom:16px"><button class="btn ghost small" data-action="ex-back">← 全部課程</button><h2>${esc(c.name)}</h2>
-      <span class="small muted">${teachersByYear.length ? `歷年教授：${teachersByYear.map(o => `${semYear(o.semester)} ${esc(o.teacher)}`).join('、')}` : '目前沒有歷年授課資料'}</span></div>
+      <span class="small muted">${teachersByYear.length ? `歷年教授：${teachersByYear.map(o => `${semYear(o.semester)} ${esc(o.teacher)}`).join('、')}` : '目前沒有歷年授課資料'}</span>
+      <button class="btn secondary small" style="margin-left:auto" data-action="detail" data-id="${c.id}" data-tab="review">⭐ 寫這門課的評價</button></div>
     <div class="split exam-detail-layout">${left}<div class="exam-cram">${cramCard()}</div></div>`;
 }
 
