@@ -5,11 +5,14 @@ import * as rule from '../mock/ai.js';
 import { conflictsFor, equivalentCourseIds, EXAM_TYPES } from '../../logic/schedule.js';
 const { getAI, getGenerativeModel, GoogleAIBackend } = await import(`${SDK}/firebase-ai.js`);
 
-const MODEL = 'gemini-3.8-flash';   // 免費層可用（不需綁帳單）
-const model = getGenerativeModel(getAI(app, { backend: new GoogleAIBackend() }), {
-  model: MODEL,
+// 12/16 實測：gemini-3.8-flash、gemini-3.5-flash 在免費層常常一直不回應；gemini-3.5-flash-lite 約 4 秒就回。
+// 所以先用 lite，失敗或逾時才換下一個。Google 下架舊模型時（回 404），只要改這個清單。
+const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+const aiService = getAI(app, { backend: new GoogleAIBackend() });
+const models = MODELS.map(name => getGenerativeModel(aiService, {
+  model: name,
   generationConfig: { responseMimeType: 'application/json', temperature: 0.4 }
-});
+}));
 
 const SYSTEM = '你是「中央地科順起來」的助理，服務中央大學地球科學學系的學生。一律用繁體中文（臺灣用語），只回傳要求的 JSON，不要加任何說明文字。';
 
@@ -21,12 +24,18 @@ function imagePart(dataUrl) {
 async function askJSON(prompt, images = [], timeoutMs = 60000) {
   const parts = [{ text: `${SYSTEM}\n\n${prompt}` }, ...images.map(imagePart).filter(Boolean)];
   // 免費層偶爾會很久沒回應：超過時限（一般 60 秒、讀考卷圖片 150 秒）就放棄，改用規則版，畫面不會一直卡在「排課中」
-  const res = await Promise.race([
-    model.generateContent(parts),
-    new Promise((_, reject) => setTimeout(() => reject(new Error('Gemini 回應逾時')), timeoutMs))
-  ]);
-  const text = res.response.text().trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
-  return JSON.parse(text);
+  let lastErr;
+  for (const [i, m] of models.entries()) {
+    try {
+      const res = await Promise.race([
+        m.generateContent(parts),
+        new Promise((_, reject) => setTimeout(() => reject(new Error(`Gemini（${MODELS[i]}）回應逾時`)), i ? 30000 : timeoutMs))
+      ]);
+      const text = res.response.text().trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
+      return JSON.parse(text);
+    } catch (e) { lastErr = e; console.warn('Gemini 失敗，換下一個模型', MODELS[i], e); }
+  }
+  throw lastErr;
 }
 
 const courseList = catalog => catalog.courses.map(c => `${c.id}｜${c.name}`).join('\n');
