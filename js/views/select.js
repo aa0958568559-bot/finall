@@ -1,7 +1,7 @@
 import { peBlock, peStatus, peKind } from '../logic/pe.js';
 // F04 選課助手、F05 不能上課的時段、F08 確定課程與模式切換
 import { S, normName, gradeRank, openOf, saveUser, offeringsOf, courseName, ratingsMap } from '../state.js';
-import { esc, toast, timetable, empty } from '../ui.js';
+import { esc, toast, timetable, empty, openModal, closeModal, modalHead } from '../ui.js';
 import { conflictsFor, equivalentCourseIds, equivalentHits, offeringOf, slotText, slotsText, toMin, TYPE_LABEL, DAY_LABEL } from '../logic/schedule.js';
 import { programsOf, sumCredits } from '../logic/credits.js';
 import { gradeRequiredIds, isGradeRequired, prefillRequiredPlan } from '../logic/requirements.js';
@@ -130,28 +130,52 @@ export function render() {
 }
 
 // 自訂課程：選課系統有、網站清單找不到的課，可以自己新增（重複的課會被擋下）
+// 一門課可以有好幾個時段（例如週二 10:00–11:50 加週四 13:00–13:50），新增後也能修改或刪除
+const slotRow = (sl = { day: 1, start: '13:00', end: '14:50' }) => `<div class="row cc-slot">
+  <div class="field"><label>星期</label><select name="day" class="input">${[1, 2, 3, 4, 5, 6, 7].map(d => `<option value="${d}" ${d === Number(sl.day) ? 'selected' : ''}>${DAY_LABEL[d]}</option>`).join('')}</select></div>
+  <div class="field"><label>開始</label><input name="start" type="time" class="input" value="${sl.start}" required></div>
+  <div class="field"><label>結束</label><input name="end" type="time" class="input" value="${sl.end}" required></div>
+  <button type="button" class="btn ghost small cc-del-slot" data-action="cc-del-slot" aria-label="刪除這個時段" title="刪除這個時段">✕</button>
+</div>`;
+const ccFields = (c = {}) => `
+  <div class="field"><label>課名</label><input name="name" class="input" required maxlength="40" placeholder="例如：資料庫管理" value="${esc(c.name || '')}"></div>
+  <div class="row">
+    <div class="field"><label>學分</label><input name="credits" type="number" min="0" max="9" value="${c.credits ?? 3}" class="input" required></div>
+    <div class="field"><label>類別</label><select name="type" class="input">${[['elective', '選修'], ['required', '必修'], ['general', '通識']].map(([v, l]) => `<option value="${v}" ${c.type === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+  </div>
+  <div class="small muted" style="margin-top:6px">上課時段（分兩天上的課，按「＋ 再加一個時段」）</div>
+  <div class="cc-slots">${(c.slots?.length ? c.slots : [undefined]).map(slotRow).join('')}</div>
+  <button type="button" class="btn ghost small" data-action="cc-add-slot">＋ 再加一個時段</button>
+  <div class="row">
+    <div class="field"><label>老師（選填）</label><input name="teacher" class="input" maxlength="20" value="${esc(c.teacher || '')}"></div>
+    <div class="field"><label>教室（選填）</label><input name="room" class="input" maxlength="20" value="${esc(c.room || '')}"></div>
+  </div>`;
 function customCourseCard() {
-  return `<details class="card custom-course">
+  const mine = (S.user.customCourses || []).filter(c => !c.semester || c.semester === S.user.semester);
+  return `<details class="card custom-course" ${mine.length ? 'open' : ''}>
     <summary><b>＋ 找不到的課？自己新增</b><span class="small muted">　例如外系課、新開的課</span></summary>
+    ${mine.length ? `<h3 style="margin-top:12px">我新增的課</h3>${mine.map(c => `<div class="row between cc-item">
+      <div><b>${esc(c.name)}</b><div class="small muted">${c.credits} 學分・${slotsText(c.slots || [])}${c.teacher ? '・' + esc(c.teacher) : ''}</div></div>
+      <div class="row" style="gap:6px"><button type="button" class="btn ghost small" data-action="edit-custom" data-id="${c.id}">修改</button><button type="button" class="btn ghost small" data-action="del-custom" data-id="${c.id}">刪除</button></div>
+    </div>`).join('')}<h3 style="margin-top:16px">新增一門</h3>` : ''}
     <p class="small muted">先用上方搜尋找找看；網站已經有的課、或你已經新增過的課，會被擋下來。</p>
-    <form data-form="custom-course">
-      <div class="field"><label for="cc-name">課名</label><input id="cc-name" name="name" class="input" required maxlength="40" placeholder="例如：資料庫管理"></div>
-      <div class="row">
-        <div class="field"><label for="cc-credits">學分</label><input id="cc-credits" name="credits" type="number" min="0" max="9" value="3" class="input" required></div>
-        <div class="field"><label for="cc-type">類別</label><select id="cc-type" name="type" class="input"><option value="elective">選修</option><option value="required">必修</option><option value="general">通識</option></select></div>
-      </div>
-      <div class="row">
-        <div class="field"><label for="cc-day">星期</label><select id="cc-day" name="day" class="input">${[1, 2, 3, 4, 5, 6, 7].map(d => `<option value="${d}">${DAY_LABEL[d]}</option>`).join('')}</select></div>
-        <div class="field"><label for="cc-start">開始</label><input id="cc-start" name="start" type="time" class="input" value="13:00" required></div>
-        <div class="field"><label for="cc-end">結束</label><input id="cc-end" name="end" type="time" class="input" value="14:50" required></div>
-      </div>
-      <div class="row">
-        <div class="field"><label for="cc-teacher">老師（選填）</label><input id="cc-teacher" name="teacher" class="input" maxlength="20"></div>
-        <div class="field"><label for="cc-room">教室（選填）</label><input id="cc-room" name="room" class="input" maxlength="20"></div>
-      </div>
+    <form data-form="custom-course">${ccFields()}
       <button class="btn secondary block" style="margin-top:10px">新增並加入課表</button>
     </form>
   </details>`;
+}
+
+// 讀表單裡的時段；有錯就回傳錯誤訊息
+function readSlots(fd) {
+  const days = fd.getAll('day'), starts = fd.getAll('start'), ends = fd.getAll('end');
+  const slots = days.map((d, i) => ({ day: Number(d), start: starts[i], end: ends[i] }));
+  if (!slots.length) return { err: '至少要有一個上課時段' };
+  for (const sl of slots) if (!sl.start || !sl.end || toMin(sl.end) <= toMin(sl.start)) return { err: `${DAY_LABEL[sl.day]}的結束時間要晚於開始時間` };
+  for (let i = 0; i < slots.length; i++) for (let j = i + 1; j < slots.length; j++) {
+    const a = slots[i], b = slots[j];
+    if (a.day === b.day && toMin(a.start) < toMin(b.end) && toMin(b.start) < toMin(a.end)) return { err: `${DAY_LABEL[a.day]}的兩個時段重疊了` };
+  }
+  return { slots };
 }
 
 // 比對課名用：去掉空白、括號與大小寫差異
@@ -236,6 +260,22 @@ export const actions = {
     toast('已回到選課模式，改完記得再按一次確定');
     core.go('select');
   },
+  'cc-add-slot'(el) {
+    const box = el.closest('form').querySelector('.cc-slots');
+    const last = [...box.querySelectorAll('.cc-slot')].pop();
+    box.insertAdjacentHTML('beforeend', slotRow(last ? { day: Math.min(7, Number(last.querySelector('[name=day]').value) + 2), start: last.querySelector('[name=start]').value, end: last.querySelector('[name=end]').value } : undefined));
+  },
+  'cc-del-slot'(el) {
+    const box = el.closest('.cc-slots');
+    if (box.querySelectorAll('.cc-slot').length <= 1) { toast('至少要留一個上課時段'); return; }
+    el.closest('.cc-slot').remove();
+  },
+  'edit-custom'(el) {
+    const c = (S.user.customCourses || []).find(x => x.id === el.dataset.id);
+    if (!c) return;
+    openModal(`${modalHead('修改自訂課程')}<form data-form="custom-edit"><input type="hidden" name="id" value="${c.id}">${ccFields(c)}
+      <button class="btn block" style="margin-top:10px">儲存修改</button></form>`);
+  },
   async 'del-custom'(el) {
     const id = el.dataset.id;
     const c = S.courseMap[id];
@@ -258,9 +298,9 @@ export const forms = {
   async 'custom-course'(fd) {
     const p = S.user;
     const name = fd.get('name').trim();
-    const start = fd.get('start'), end = fd.get('end');
     if (!name) { toast('請填課名'); return; }
-    if (toMin(end) <= toMin(start)) { toast('結束時間要晚於開始時間'); return; }
+    const { slots, err } = readSlots(fd);
+    if (err) { toast(err); return; }
     // 擋重複：網站已有的課、或自己已新增過的課
     const same = S.catalog.courses.find(c => norm(c.name) === norm(name));
     if (same) {
@@ -270,16 +310,36 @@ export const forms = {
       if (offered && !same.custom) { F().q = same.name; core.render(); }
       return;
     }
-    const slot = { day: Number(fd.get('day')), start, end };
     const id = `my-${Date.now().toString(36)}`;
-    const offerings = [...offeringsOf(p.semester), { courseId: id, semester: p.semester, slots: [slot] }];
+    const offerings = [...offeringsOf(p.semester), { courseId: id, semester: p.semester, slots }];
     const cf = conflictsFor(id, p.plan || [], offerings, p.unavailable || []);
     if (cf.courses.length) { toast(`與 ${cf.courses.map(courseName).join('、')} 衝堂，無法新增`); return; }
     if (cf.blocked.length) { toast(`撞到「${cf.blocked[0].label}」，無法新增`); return; }
-    const cc = { id, name, credits: Number(fd.get('credits')) || 0, type: fd.get('type'), semester: p.semester, slots: [slot],
+    const cc = { id, name, credits: Number(fd.get('credits')) || 0, type: fd.get('type'), semester: p.semester, slots,
       teacher: fd.get('teacher').trim(), room: fd.get('room').trim() };
     await saveUser({ customCourses: [...(p.customCourses || []), cc], plan: [...(p.plan || []), id] });
     toast(`已新增「${name}」並加入課表`);
+    core.render();
+  },
+  async 'custom-edit'(fd) {
+    const p = S.user, id = fd.get('id');
+    const name = fd.get('name').trim();
+    if (!name) { toast('請填課名'); return; }
+    const { slots, err } = readSlots(fd);
+    if (err) { toast(err); return; }
+    const same = S.catalog.courses.find(c => c.id !== id && norm(c.name) === norm(name));
+    if (same) { toast(`已經有「${same.name}」這門課了，請換個課名`); return; }
+    const offerings = [...offeringsOf(p.semester).filter(o => o.courseId !== id), { courseId: id, semester: p.semester, slots }];
+    if ((p.plan || []).includes(id)) {
+      const cf = conflictsFor(id, (p.plan || []).filter(x => x !== id), offerings, p.unavailable || []);
+      if (cf.courses.length) { toast(`與 ${cf.courses.map(courseName).join('、')} 衝堂，請改時段`); return; }
+      if (cf.blocked.length) { toast(`撞到「${cf.blocked[0].label}」，請改時段`); return; }
+    }
+    const list = (p.customCourses || []).map(c => c.id === id ? { ...c, name, credits: Number(fd.get('credits')) || 0, type: fd.get('type'), slots,
+      teacher: fd.get('teacher').trim(), room: fd.get('room').trim() } : c);
+    await saveUser({ customCourses: list });
+    closeModal();
+    toast(`已更新「${name}」`);
     core.render();
   },
   async unavail(fd) {

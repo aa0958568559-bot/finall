@@ -2,7 +2,7 @@
 import { db, auth } from '../services/index.js';
 import { S, saveUser, selectSemester, courseName, normName, byGrade } from '../state.js';
 import { esc, toast, filterBar } from '../ui.js';
-import { fTags, KINDS, GRADES, kindOf } from '../logic/catalog.js';
+import { fTags, KINDS, GRADES, kindOf, uniqByName } from '../logic/catalog.js';
 import { INTERESTS } from '../logic/schedule.js';
 import { ROLE_LABEL } from '../logic/share.js';
 import { core } from '../core.js';
@@ -19,9 +19,9 @@ export function render() {
   const reviewed = new Set((S.reviews || []).filter(r => r.mine).map(r => r.courseId));
   const courseGroups = KINDS.map(([k, label]) => [k, label, c => kindOf(c) === k]);
   const courseLabel = c => `${esc(c.name)}（${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}）${c.custom ? ' <span class="tag">自訂</span>' : ''}`;
-  const item = (c, on) => `<label class="row small check" data-filter-item="${esc([c.name, c.code].join(' '))}" data-f="${fTags(c)}"><input type="checkbox" name="completed" value="${c.id}" ${on ? 'checked' : ''}> ${courseLabel(c)}${c.custom ? ` <button type="button" class="btn ghost" style="padding:2px 8px;font-size:12px" data-action="del-custom" data-id="${c.id}">刪除</button>` : ''}</label>`;
+  const item = (c, on) => `<label class="row small check" data-filter-item="${esc([c.name, ...(c._codes || [c.code])].join(' '))}" data-f="${fTags(c)}"><input type="checkbox" name="completed" value="${c.id}" ${on ? 'checked' : ''}> ${courseLabel(c)}${c.custom ? ` <button type="button" class="btn ghost" style="padding:2px 8px;font-size:12px" data-action="del-custom" data-id="${c.id}">刪除</button>` : ''}</label>`;
   const uncheckedCourses = courseGroups.map(([, label, matches]) => {
-    const courses = byGrade(S.catalog.courses.filter(c => matches(c) && !completed.has(c.id)), p.grade);
+    const courses = uniqByName(byGrade(S.catalog.courses.filter(matches), p.grade), completed);
     return `<details class="completed-group fold"><summary><b>${label}</b> <span class="small muted" data-gcount="${courses.length} 門可勾選">${courses.length} 門可勾選</span></summary>${courses.length ? `<div class="two-col">${courses.map(c => item(c, false)).join('')}</div>` : '<p class="small muted">目前沒有可勾選的課程。</p>'}</details>`;
   }).join('');
   const checkedCourses = courseGroups.map(([, label, matches]) => {

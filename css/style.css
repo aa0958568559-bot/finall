@@ -463,3 +463,7 @@ details.course-group > .course { margin-top: 10px; }
 .login-help ol { padding-left: 20px; margin: 6px 0; line-height: 1.7; }
 .login-help code { word-break: break-all; font-size: .8rem; }
 .topbar-gap { flex: 1; }
+.cc-slot { align-items: flex-end; flex-wrap: nowrap; }
+.cc-slot .field { flex: 1; min-width: 0; }
+.cc-slot .cc-del-slot { margin-bottom: 4px; }
+.cc-item { padding: 8px 0; border-bottom: 1px solid var(--line); gap: 8px; }

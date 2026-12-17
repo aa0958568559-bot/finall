@@ -11,3 +11,17 @@ export const GRADES = [['1', '大一'], ['2', '大二'], ['3', '大三'], ['4', 
 export const DAYS_OPT = [['1', '週一'], ['2', '週二'], ['3', '週三'], ['4', '週四'], ['5', '週五'], ['6', '週六']];
 // 給 data-f 用的標籤字串
 export const fTags = (c, extra = []) => [`k:${kindOf(c)}`, `g:${gradeKeyOf(c)}`, ...extra].join(' ');
+
+// 同名的課（不同課號、上下學期或不同年級的同一支校隊）在勾選清單只列一次；
+// taken 裡任何一個課號已勾選，就整組不再列出。回傳的課多一個 _codes（全部課號）
+const nameKey = t => String(t || '').toLowerCase().replace(/[\s　（）()［］\[\]・·\-－_]/g, '');
+export function uniqByName(list, taken = new Set()) {
+  const groups = new Map();
+  for (const c of list) { const k = nameKey(c.name); (groups.get(k) || groups.set(k, []).get(k)).push(c); }
+  const out = [];
+  for (const g of groups.values()) {
+    if (g.some(c => taken.has(c.id))) continue;
+    out.push({ ...g[0], _codes: g.map(c => c.code).filter(Boolean) });
+  }
+  return out;
+}
