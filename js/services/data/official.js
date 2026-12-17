@@ -316,6 +316,16 @@ const GE_TERM1 = [
   ['GS0077', '自主學習微學分（二）', '', 1, '', '', '今年已停開', 'stop']
 ];
 
+// 全民國防教育軍事訓練（軍訓室）：[課號, 課名, 上學期[教師, 時段, 教室] 或 null, 下學期[...] 或 null]
+// 學校通常不採計為畢業學分，所以標 noGrad（學期學分仍照算）
+const MN_COURSES = [
+  ['MN3001', '全民國防教育軍事訓練－國防政策', null, ['謝淳良', '2:78', 'TR-A205']],
+  ['MN3002', '全民國防教育軍事訓練－國際情勢', ['宋慶禾', '2:56', 'TR-A204'], ['謝淳良', '2:56', 'TR-A203']],
+  ['MN3003', '全民國防教育軍事訓練－防衛動員', ['宋慶禾', '2:78', 'TR-A204'], null],
+  ['MN3004', '全民國防教育軍事訓練－國防科技', ['曾有志', '2:78', 'TR-A203'], ['藍建武', '2:56', 'TR-A204']],
+  ['MN3005', '全民國防教育軍事訓練－全民國防', ['曾有志', '2:56', 'TR-A205'], ['曾有志', '2:56', 'TR-A205']]
+];
+
 export const EXTRA_COURSES = EXTRA_OTHER;
 export const CORE_GROUP_LABEL = { math: '分析數學與物理', geo: '地質', hydro: '水文與海洋' };
 
@@ -657,6 +667,12 @@ export function buildOfficial(years = [115]) {
     else courses.push({ id: code.toLowerCase(), name, code, credits, creditsUnknown: false, type: 'general', category: code.startsWith('CC') ? '核心通識' : '通識',
       grade: '不限', terms: [1], geOnly: true, coreGroup: '', tags: [], equivalents: [], prereq: note, order: courses.length });
   });
+  MN_COURSES.forEach(([code, name, t1, t2]) => {
+    if (courses.some(c => c.code === code)) return;
+    courses.push({ id: code.toLowerCase(), name, code, credits: 1, creditsUnknown: false, type: 'elective', category: '全民國防（不計畢業學分）',
+      grade: '不限', terms: [t1 && 1, t2 && 2].filter(Boolean), noGrad: true, geOnly: true, coreGroup: '', tags: [], equivalents: [],
+      prereq: '曾修過同一科課程、外籍生（含陸生）不得選修。全民國防學分通常不計入畢業學分', order: courses.length });
+  });
   courses.forEach(applyGeRule);
   const offerings = [];
   const add = (c, i, sem) => {
@@ -677,6 +693,9 @@ export function buildOfficial(years = [115]) {
     // 下學期：115-2 依選課系統的實際開課清單，其他年度依建議學期
     if (y === 115) courses.forEach((c, i) => { if (OPEN_1152.includes(c.id)) add(c, i, `${y}-2`); });
     else courses.forEach((c, i) => { if (c.terms.includes(2) && c.category !== '共同必修' && !c.creditsUnknown && !c.geOnly && !c.noOffer) add(c, i, `${y}-2`); });
+    MN_COURSES.forEach(([code, , t1, t2]) => [[t1, 1], [t2, 2]].forEach(([t, term]) => {
+      if (t) offerings.push({ id: `${code.toLowerCase()}@${y}-${term}`, courseId: code.toLowerCase(), semester: `${y}-${term}`, teacher: t[0], room: t[2], slots: realSlots(t[1]), demo: false });
+    }));
     GE_TERM1.forEach(([code, , teacher, , time, room, , stop]) => {
       const c = courses.find(x => codeParts(x).includes(code));
       if (c && !stop) offerings.push({ id: `${c.id}@${y}-1`, courseId: c.id, semester: `${y}-1`, teacher, room, slots: time ? realSlots(time) : [], demo: false });
