@@ -1,3 +1,4 @@
+import { peBlock, peStatus } from '../logic/pe.js';
 // F04 選課助手、F05 不能上課的時段、F08 確定課程與模式切換
 import { S, normName, saveUser, offeringsOf, courseName, ratingsMap } from '../state.js';
 import { esc, toast, timetable, empty } from '../ui.js';
@@ -52,6 +53,8 @@ export function render() {
     const eqPlan = equivalentHits(c, plan.filter(id => id !== c.id), S.courseMap);
     const warns = [];
     if (!inPlan && cf.courses.length) warns.push(`與 ${cf.courses.map(courseName).join('、')} 衝堂`);
+    const peWhy = !inPlan && !done ? peBlock(c, p, S.courseMap) : '';
+    if (peWhy) warns.push(peWhy);
     if (cf.blocked.length) warns.push(`撞到不能上課的時段：${cf.blocked.map(b => b.label).join('、')}`);
     if (!done && eqDone.length) warns.push(`已修過可互相抵用的 ${eqDone.map(courseName).join('、')}，只能採計一門`);
     if (eqPlan.length) warns.push(`與已排的 ${eqPlan.map(courseName).join('、')} 可互相抵用，只能採計一門`);
@@ -86,6 +89,7 @@ export function render() {
           <button class="chip ${f.mine ? 'on' : ''}" data-action="sel-mine" aria-pressed="${f.mine}">只看我的學程</button>
           ${q ? `<button class="chip on" data-action="sel-clear">搜尋：${esc(q)} ✕</button>` : ''}
         </div>
+        ${f.type === 'pe' ? (st => `<div class="card small">🏸 體育規定：大一體育修上下兩學期（已修 ${st.pe1Done}/2），大四以前再修三門不同的興趣選課（已修 ${st.pe2Done}/3）。都修完後才能選 1 學分的體育選修（不算畢業學分）。</div>`)(peStatus(p, S.courseMap)) : ''}
         ${cards || `<div class="card">${empty('找不到符合的課程，換個篩選條件試試看', '<button class="btn secondary small" data-action="sel-reset">清除篩選</button>')}</div>`}
       </div>
       <div class="grid select-side">
@@ -168,6 +172,8 @@ export async function togglePlan(id, { silentAdd = false } = {}) {
     return true;
   }
   if ((p.completed || []).includes(id)) { toast(`${c.name} 已經修過了`); return false; }
+  const peWhy = peBlock(c, p, S.courseMap);
+  if (peWhy) { toast(peWhy); return false; }
   const offerings = offeringsOf(p.semester);
   if (!offeringOf(offerings, id)) { toast(`${c.name} 本學期沒有開課`); return false; }
   const cf = conflictsFor(id, plan, offerings, p.unavailable || []);

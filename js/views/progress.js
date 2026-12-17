@@ -1,3 +1,4 @@
+import { peStatus, PE1_NEED, PE2_NEED } from '../logic/pe.js';
 // F11 學分進度
 import { S, courseName } from '../state.js';
 import { esc, progressBar, empty } from '../ui.js';
@@ -20,6 +21,7 @@ export function render() {
       <div class="legend"><span><i class="lg-done"></i>已修 ${g.total.done}</span><span><i class="lg-doing"></i>修課中 ${g.total.doing}</span><span>還差 ${left}</span></div>
       <div class="grid grid-3" style="margin-top:16px">${g.groups.map(x => `<div><div class="row between"><span class="small">${NAMES[x.type]}</span><span class="small muted">${x.done + x.doing} / ${x.need}</span></div>${progressBar(x.done, x.doing, x.need)}</div>`).join('')}</div>
     </div>
+    ${peCard()}
     ${requiredTable()}
     ${extraCard()}
     ${progs.length ? `<div class="grid grid-3">${progs.map(pr => {
@@ -70,6 +72,20 @@ export const actions = {};
 export { courseName };
 
 // 我的必修課表：依年級、上下學期列出本系必修與共同必修，標出已修、修課中、本學期已排、未修
+function peCard() {
+  const p = S.user;
+  const st = peStatus(p, S.courseMap);
+  const doing = p.mode === 'semester' ? '修課中' : '本學期已排';
+  const row = (label, done, need, detail, doingList) => `<div class="row between small" style="margin:6px 0"><span><b>${label}</b> ${detail}</span>
+    <span class="tag ${done >= need ? 'green' : doingList.length ? 'orange' : ''}">${done}/${need}${doingList.length ? `・${doing} ${doingList.length}` : ''}</span></div>`;
+  const all = st.pe1Done >= PE1_NEED && st.pe2Done >= PE2_NEED;
+  return `<details class="card"${all ? '' : ' open'}><summary><h2 style="display:inline">🏸 體育</h2> <span class="small muted">${all ? '已修滿' : '0 學分必修，不算畢業學分，但要修完才能畢業'}</span></summary>
+    ${row('大一體育', st.pe1Done, PE1_NEED, '（上、下學期各一班）', st.pe1Doing)}
+    ${row('體育興趣選課', st.pe2Done, PE2_NEED, `（大四以前修三門不同運動）${st.pe2List.length ? '：' + esc(st.pe2List.join('、')) : ''}`, st.pe2Doing)}
+    <p class="small muted">${all ? '想再運動可以選 1 學分的體育選修（PE4 開頭，不算畢業學分）。' : st.pe1Done < PE1_NEED ? '兩學期大一體育修完後，二年級起再選興趣選課。' : `還差 ${PE2_NEED - st.pe2Done} 門興趣選課，選課助手篩選「體育」就找得到。`}已修的體育課到「我的 → 已修課程 → 體育」勾選。</p>
+  </details>`;
+}
+
 function requiredTable() {
   const p = S.user;
   const rule = graduationRule(S.catalog.graduation, p.entryYear) || {};
