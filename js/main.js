@@ -1,4 +1,5 @@
 // 主程式：路由、版面外框、事件分派
+import { notifyAdmin } from './services/notify.js';
 import { auth, db } from './services/index.js';
 import { S, loadUser, loadData, isAdmin } from './state.js';
 import { esc, toast, openModal, closeModal, modalHead, icon, applyFilter, applyAllFilters } from './ui.js';
@@ -159,6 +160,7 @@ const forms = Object.assign({}, gate.forms, select.forms, course.forms, aiView.f
   },
   async report(fd) {
     await db.addReport(S.account.uid, { type: fd.get('type'), text: fd.get('text').trim(), page: parseHash().path });
+    notifyAdmin('report', { name: S.user?.name || '', type: fd.get('type'), text: fd.get('text').trim(), page: parseHash().path });
     closeModal();
     toast('已送出，管理員會盡快處理，謝謝你');
     if (parseHash().path === 'me') render();

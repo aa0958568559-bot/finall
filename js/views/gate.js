@@ -1,4 +1,5 @@
 // F01 登入、申請、等待核可、F03 新手設定
+import { notifyAdmin } from '../services/notify.js';
 import { auth, db } from '../services/index.js';
 import { S, loadUser, loadData, saveUser, selectSemester, nowSemester, byGrade } from '../state.js';
 import { esc, toast, openModal, closeModal, modalHead, filterBar } from '../ui.js';
@@ -146,6 +147,7 @@ export const actions = {
 export const forms = {
   async apply(fd) {
     await db.apply(S.account.uid, S.account, { name: fd.get('name').trim(), studentId: fd.get('studentId').trim(), entryYear: fd.get('entryYear') });
+    notifyAdmin('apply', { name: fd.get('name').trim(), studentId: fd.get('studentId').trim(), entryYear: fd.get('entryYear'), email: S.account.email || '' });
     await loadUser();
     toast('已送出申請');
     core.render();

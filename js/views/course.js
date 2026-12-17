@@ -1,6 +1,7 @@
 // F06 課程詳情、F14 課程評價（彈出視窗）
+import { notifyAdmin } from '../services/notify.js';
 import { db } from '../services/index.js';
-import { S, refresh, offeringsOf, courseName, publicReviews, teacherHistory, latestTeacherHistory } from '../state.js';
+import { S, refresh, offeringsOf, courseName, publicReviews, teacherHistory, latestTeacherHistory, isAdmin } from '../state.js';
 import { esc, toast, openModal, closeModal, modalHead, stars } from '../ui.js';
 import { equivalentCourseIds, offeringOf, slotsText, TYPE_LABEL, GRADES, semYear } from '../logic/schedule.js';
 import { programsOf, ratingSummary } from '../logic/credits.js';
@@ -96,6 +97,7 @@ export const forms = {
       reviewerGrade: fd.get('reviewerGrade'), gradeLetter: fd.get('gradeLetter') };
     if (!r.gradeLetter) { toast('請選擇你的成績等第'); return; }
     await db.addReview(S.account.uid, r);
+    if (!isAdmin()) notifyAdmin('review', { name: S.user.name, course: courseName(r.courseId) });
     await refresh.reviews();
     toast('已送出評價，管理員審核後公開');
     openCourse(form.dataset.id, 'info');

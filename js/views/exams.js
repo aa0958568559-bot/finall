@@ -1,6 +1,7 @@
 // F12 考古題庫（瀏覽、檢視、上傳、學長姐重點）、F13 臨時抱佛腳
+import { notifyAdmin } from '../services/notify.js';
 import { db, ai } from '../services/index.js';
-import { S, refresh, courseName, teacherHistory, latestTeacherHistory, nowSemester, openOf } from '../state.js';
+import { S, refresh, courseName, teacherHistory, latestTeacherHistory, nowSemester, openOf, isAdmin } from '../state.js';
 import { kindOf, gradeKeyOf, KINDS, GRADES } from '../logic/catalog.js';
 import { esc, toast, openModal, closeModal, modalHead, empty } from '../ui.js';
 import { EXAM_TYPES, semYear } from '../logic/schedule.js';
@@ -398,6 +399,7 @@ export const forms = {
         await db.addExam(S.account.uid, { courseId: fd.get(`course-${i}`), year: Number(fd.get(`year-${i}`)), teacher: fd.get(`teacher-${i}`).trim(), examType: fd.get(`type-${i}`), share }, it.pages, fd.get(`note-${i}`).trim());
       }
     } catch (e) { toast('上傳失敗：' + e.message); return; }
+    if (!isAdmin()) notifyAdmin('exam', { name: S.user.name, count: items.length, course: courseName(fd.get('course-0')) });
     await refresh.exams();
     closeModal();
     toast(`已送出 ${items.length} 份，管理員審核通過後公開`);
@@ -407,6 +409,7 @@ export const forms = {
     const share = readShare(fd);
     if (!share) { toast('請勾選要分享的入學年度或對象'); return; }
     await db.addNote(S.account.uid, { courseId: fd.get('courseId'), year: Number(fd.get('year')), examId: null, text: fd.get('text').trim(), share });
+    if (!isAdmin()) notifyAdmin('note', { name: S.user.name, course: courseName(fd.get('courseId')) });
     await refresh.exams();
     closeModal();
     toast('已送出重點，管理員審核通過後公開');
