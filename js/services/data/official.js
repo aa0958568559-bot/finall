@@ -5,8 +5,8 @@
 // [id, 課名, 課號, 學分, 類別, 分類, 建議年級, 學期, 核心選修領域, 領域標籤, 抵用]
 const C = [
   ['chinese', '國文', '', 5, 'general', '共同必修', '大一', [1, 2], '', [], []],
-  ['english1', '外文（一）', '', 3, 'general', '共同必修', '大一', [1], '', [], []],
-  ['english2', '外文（二）', '', 3, 'general', '共同必修', '大一', [2], '', [], []],
+  ['english1', '外文（一）', 'LN1003', 3, 'general', '共同必修', '大一', [1], '', [], []],
+  ['english2', '外文（二）', 'LN1004', 3, 'general', '共同必修', '大一', [2], '', [], []],
   ['calc1', '微積分（一）', 'MA1003', 3, 'required', '院訂必修', '大一', [1], '', [], []],
   ['calc2', '微積分（二）', 'MA1004', 3, 'required', '院訂必修', '大一', [2], '', [], []],
   ['phys1', '普通物理A（一）', 'PH1031', 3, 'required', '院訂必修', '大一', [1], '', [], []],
@@ -78,7 +78,7 @@ const C = [
   ['gp5052', '海洋地質與地球物理資料解釋', 'GP5052', 3, 'elective', '領域專長選修', '大四', [2], '', ['海洋'], []],
   // 不在應修科目表內、但有考古題的課程（外系或研究所開課）
   ['chem', '普通化學', '', 3, 'elective', '外系課程', '大一', [1, 2], '', [], []],
-  ['vector', '向量分析', 'GP1014', 3, 'elective', '系選修', '大一', [2], '', [], []],
+  ['vector', '向量分析', 'GP1014', 2, 'elective', '系選修', '大一', [2], '', [], []],
   ['basin', '盆地分析', '', 3, 'elective', '研究所課程', '大四', [1], '', ['地質'], []]
 ];
 
@@ -416,7 +416,26 @@ function demoSlots(i, credits) {
 }
 
 // 115-2 選課紀錄上看得到學分的課（原本是「學分待確認」）
-const EXTRA_CREDITS = { gp3063: 3, gp5024: 3 };
+const EXTRA_CREDITS = { gp3063: 3, gp5024: 3, gp2068: 2 };
+
+// 以前學期開過、目前清單沒有的課（依選課紀錄補上，只供勾選已修與計算學分）
+// [id, 課號, 課名, 學分]
+const PAST_COURSES = [
+  ['cc0129', 'CC0129', '中國文明變遷', 2],
+  ['gs2065', 'GS2065', '聽故事到說故事－故事分析與展演', 2],
+  ['gs4504', 'GS4504', '設計思考與行動APP程式設計應用', 2],
+  ['gs4508', 'GS4508', '科學、科技、歷史', 2],
+  ['gp3035', 'GP3035', '行星地球物理探勘學', 2],
+  ['gp5030', 'GP5030', '應用古生物學', 3]
+];
+
+// 鐵律：課號 CC 開頭是核心通識、GS 開頭是通識
+export function applyGeRule(c) {
+  const code = String(c.code || '').toUpperCase();
+  if (code.startsWith('CC')) Object.assign(c, { type: 'general', category: '核心通識' });
+  else if (code.startsWith('GS')) Object.assign(c, { type: 'general', category: '通識' });
+  return c;
+}
 
 export function buildOfficial(years = [115]) {
   const courses = C.map(([id, name, code, credits, type, category, grade, terms, coreGroup, tags, equivalents], i) =>
@@ -450,6 +469,12 @@ export function buildOfficial(years = [115]) {
     if (c) Object.assign(c, v);
     else courses.push({ id, name, grade: '不限', coreGroup: '', tags: [], equivalents: [], order: courses.length, ...v });
   });
+  PAST_COURSES.forEach(([id, code, name, credits]) => {
+    if (courses.some(c => c.id === id || c.code === code)) return;
+    courses.push({ id, name, code, credits, creditsUnknown: false, noOffer: true, type: 'elective',
+      category: code.startsWith('GP5') ? '研究所課程' : '系選修', grade: '不限', terms: [], coreGroup: '', tags: [], equivalents: [], prereq: '', order: courses.length });
+  });
+  courses.forEach(applyGeRule);
   const offerings = [];
   const add = (c, i, sem) => {
     const real = sem === '115-2' && REAL_1152[c.id];

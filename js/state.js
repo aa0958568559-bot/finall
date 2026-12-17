@@ -1,3 +1,4 @@
+import { applyGeRule } from './services/data/official.js';
 // 全域狀態：目前帳號、使用者資料與從服務層讀進來的資料
 import { db } from './services/index.js';
 import { ratingSummary } from './logic/credits.js';
@@ -36,7 +37,7 @@ export const normName = t => String(t || '').toLowerCase().replace(/[\s　（）
 
 export function applyCustomCourses() {
   if (!S.catalog) return;
-  S.catalog.courses = S.catalog.courses.filter(c => !c.custom);
+  S.catalog.courses = S.catalog.courses.filter(c => !c.custom).map(applyGeRule);
   S.catalog.offerings = S.catalog.offerings.filter(o => !o.custom);
   (S.user?.customCourses || []).forEach(cc => {
     S.catalog.courses.push({ id: cc.id, name: cc.name, code: '', credits: Number(cc.credits) || 0, type: cc.type || 'elective',

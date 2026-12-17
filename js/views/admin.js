@@ -1,3 +1,4 @@
+import { applyGeRule } from '../services/data/official.js';
 // F02 註冊核可、F17 管理後台（內容審核、官方資料、問題回報、使用者與管理員傳承）
 import { db } from '../services/index.js';
 import { S, refresh, loadUser, courseName, nowSemester, selectSemester } from '../state.js';
@@ -228,7 +229,7 @@ export const forms = {
   async 'ad-course'(fd, form) {
     const id = form.dataset.id || fd.get('id').trim();
     if (!form.dataset.id && S.courseMap[id]) { toast('課程代碼已存在'); return; }
-    await db.adminSaveCourse(uid(), { ...(S.courseMap[id] || { tags: [], terms: [1, 2] }), id, name: fd.get('name').trim(), credits: Number(fd.get('credits')), creditsUnknown: false, type: fd.get('type'), grade: fd.get('grade').trim(), prereq: fd.get('prereq').trim(), equivalents: fd.getAll('equivalents') });
+    await db.adminSaveCourse(uid(), applyGeRule({ ...(S.courseMap[id] || { tags: [], terms: [1, 2] }), id, name: fd.get('name').trim(), credits: Number(fd.get('credits')), creditsUnknown: false, type: fd.get('type'), grade: fd.get('grade').trim(), prereq: fd.get('prereq').trim(), equivalents: fd.getAll('equivalents') }));
     closeModal(); toast('已儲存課程'); await reload();
   },
   async 'ad-offering'(fd) {
