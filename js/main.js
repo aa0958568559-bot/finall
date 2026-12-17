@@ -18,7 +18,7 @@ import * as admin from './views/admin.js';
 
 const PAGES = { home, select, ai: aiView, timetable, exams, progress, me, guide, admin };
 const NAV = [['home', '首頁'], ['select', '選課助手'], ['ai', 'AI 選課'], ['timetable', '我的課表'], ['exams', '考古題庫'], ['progress', '學分進度'], ['me', '我的'], ['guide', '使用說明']];
-const BOTTOM = [['home', '首頁'], ['select', '選課'], ['timetable', '課表'], ['exams', '考古'], ['me', '我的'], ['guide', '說明']];
+const BOTTOM = [['home', '首頁'], ['select', '選課'], ['timetable', '課表'], ['exams', '考古'], ['progress', '學分'], ['me', '我的']];
 const app = document.getElementById('app');
 
 function parseHash() {
@@ -103,13 +103,14 @@ function shell(active, content) {
     <main class="main">
       <div class="topbar">
         <button type="button" class="nav-toggle" data-action="toggle-nav" aria-label="${navCollapsed() ? '展開左側選單' : '收合左側選單'}" title="${navCollapsed() ? '展開左側選單' : '收合左側選單'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-        <form class="search" data-form="search" role="search"><input name="q" placeholder="搜尋課程或考古題" aria-label="搜尋課程或考古題"><button class="search-go" aria-label="搜尋">搜尋</button></form>
+        <span class="topbar-gap"></span>
         ${pill}
         <div class="user-menu">
           <button type="button" class="me-chip" data-action="user-menu" aria-haspopup="menu" aria-expanded="false" title="帳號選單"><span class="avatar">${esc((u.name || '同').slice(0, 1))}</span><span class="hide-sm">${esc(u.name)}</span><span class="caret" aria-hidden="true">▾</span></button>
           <div class="menu-pop" role="menu" hidden>
             <div class="menu-who"><b>${esc(u.name)}</b><span class="small muted">${esc(S.account.email || '')}</span></div>
             <a class="menu-item" role="menuitem" href="#/me">我的資料</a>
+            <a class="menu-item" role="menuitem" href="#/guide">使用說明</a>
             <button type="button" class="menu-item" role="menuitem" data-action="switch-account">切換帳號</button>
             <button type="button" class="menu-item" role="menuitem" data-action="logout">登出</button>
           </div>

@@ -462,3 +462,4 @@ details.course-group > .course { margin-top: 10px; }
 .login-help summary { cursor: pointer; color: var(--muted); }
 .login-help ol { padding-left: 20px; margin: 6px 0; line-height: 1.7; }
 .login-help code { word-break: break-all; font-size: .8rem; }
+.topbar-gap { flex: 1; }

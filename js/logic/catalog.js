@@ -1,8 +1,9 @@
 // 課程分類用的共用小工具：類別、年級（篩選欄位與收合分組都用這裡）
 export const kindOf = c => /^PE/i.test(c?.code || '') ? 'pe'
+  : /^MN/i.test(c?.code || '') ? 'mn'
   : (c?.type === 'required' || c?.category === '共同必修') ? 'req'
   : c?.type === 'general' ? 'gen' : 'ele';
-export const KINDS = [['req', '必修'], ['ele', '選修'], ['gen', '通識'], ['pe', '體育']];
+export const KINDS = [['req', '必修'], ['ele', '選修'], ['gen', '通識'], ['pe', '體育'], ['mn', '全民國防']];
 export const KIND_LABEL = Object.fromEntries(KINDS);
 const G = { 大一: '1', 大二: '2', 大三: '3', 大四: '4' };
 export const gradeKeyOf = c => G[c?.grade] || 'x';
