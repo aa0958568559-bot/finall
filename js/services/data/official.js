@@ -238,10 +238,47 @@ const MODULES = [
 
 // 學程：畢業條件三擇一的學程（採計課程由管理員依學程公告補上）
 const PROGRAMS = [...MODULES,
-  { id: 'p-info', name: '地球科學資訊學分學程', kind: '學分學程', need: 15, courses: [], note: '畢業條件三擇一；採計課程以學程公告為準' },
-  { id: 'p-climate', name: '氣候與環境變遷學分學程', kind: '學分學程', need: 18, courses: [], note: '畢業條件三擇一；採計課程以學程公告為準' },
+  { id: 'p-info', name: '地球科學資訊學分學程', kind: '學分學程', need: 15, minCourses: 5,
+    tiers: [
+      T('基礎科目', '至少選修 2 門', ['gp1010', 'rs', 'gis']),
+      T('數學', '至少選修 1 門', ['ap3021', 'gp3053', 'hs6048', 'ss3001', 'gp2061', 'ss2013', 'gp3052', 'atm-stat', 'gp3072', 'hs6074']),
+      T('程式語言', '至少選修 1 門', ['gp2057', 'ap2049', 'ap2050', 'gp2035', 'gp1017', 'gs4719a', 'gs4719b', 'gs4518', 'ga1002', 'hs6091', 'ss5007', 'ss5008', 'ss1003', 'ss3037']),
+      T('地球科學資料處理與應用', '至少選修 1 門', ['im2002', 'ce6039', 'ss6036', 'hs6091', 'gp4024', 'ap2040', 'ap2054', 'ss2011', 'ss2012', 'ss3017', 'ss3018', 'gp3025', 'ap4024', 'gp3008', 'ss6081'])],
+    note: '畢業條件三擇一・修滿 15 學分，四類各有最低門數・依 114.12.17 教務會議修正版，追溯至 111 學年度申請者適用' },
+  { id: 'p-climate', name: '氣候與環境變遷學分學程', kind: '學分學程', need: 18, minCourses: 5,
+    tiers: [
+      T('必修科目', '至少選修 2 門', ['climate', 'gp1010', 'cc0213', 'envsci']),
+      T('地球系統科學', '至少選修 1 門（地圈、氣圈、水圈、交互作用）', ['gp3088', 'envchem', 'atm-intro', 'atm-gen', 'ap3031', 'gp4070', 'hs6063', 'hs6162', 'hs6028', 'hs6027', 'ap6113']),
+      T('氣候變遷衝擊與調適', '至少選修 1 門（衝擊與調適、環境災害）', ['ap3081', 'sa5009', 'coast', 'gp3088', 'gp5032', 'ap6115']),
+      T('氣候變遷減緩與環境監測', '至少選修 1 門', ['dihuanjing', 'ap4020', 'gp5085', 'ap3050', 'envtest', 'ap2054'])],
+    note: '畢業條件三擇一・修滿 18 學分，四類各有最低門數・依 115.6.10 教務會議通過版' },
   { id: 'p-rs', name: '遙測相關課程（地科院、理工院、資電院、生醫理工院、遙測學程）', kind: '學分學程', need: 16, courses: [], note: '畢業條件三擇一；採計課程以學程公告為準' }
 ];
+
+// 「地球科學資訊」學分學程（114.12.17 修正版）採計課程：[課號, 課名, 學分]。網站裡已有的課只補課號與學分，
+// 沒有的外系課另外建立（不會出現在開課清單，只供勾選已修與計算學程進度）
+const PROG_INFO_COURSES = [
+  ['GP2004', '遙測科學導論', 2], ['GP3007', '地理資訊系統導論', 2],
+  ['AP3021', '數值分析 I', 3], ['SS3001', '數據分析與處理', 3], ['SS2013', '線性代數（太空系）', 3], ['AP3020', '統計學（大氣系）', 3], ['HS6074', '資料分析', 3],
+  ['AP2049', '程式語言與繪圖 I', 2], ['AP2050', '程式語言與繪圖 II', 2], ['GA1002', '基礎程式語言', 2],
+  ['HS6091', '科學計算', 3], ['SS5007', '高等程式設計 I', 3], ['SS5008', '高等程式設計 II', 3], ['SS1003', '程式語言與繪圖（太空系）', 2], ['SS3037', '邏輯設計', 3],
+  ['IM2002', '資料庫管理', 3], ['CE6039', '資料庫系統', 3], ['SS6036', '隨機過程與波譜分析 I', 3],
+  ['AP2040', '大氣測計及操作 II', 3], ['AP2054', '環境測計', 2], ['SS2011', '太空測計及操作', 3], ['SS2012', 'IDL 程式語言', 3],
+  ['SS3017', '太陽現象觀測與分析 I', 3], ['SS3018', '太陽現象觀測與分析 II', 3], ['GP3025', 'Python 在地震學的應用', 3],
+  ['AP4024', '數值預報', 3], ['GP3008', '地理資訊系統應用', 3], ['SS6081', '遙測數據影像處理 I', 3]
+];
+// 「氣候與環境變遷」學分學程（115.6.10 版）採計課程
+PROG_INFO_COURSES.push(
+  ['AP3080', '氣候變遷與地球災害概論', 2], ['CC0213', '全球環境變遷', 2], ['AP3039', '環境科學導論', 3],
+  ['GP3088', '環境地球科學', 3], ['AP2042', '地球環境化學導論', 2], ['AP1001', '大氣科學概論', 1], ['AP1002', '大氣科學通論', 1],
+  ['AP3031', '氣候學', 3], ['HS6162', '波浪力學', 3], ['HS6028', '大氣海洋過程', 3], ['HS6027', '陸地水文過程', 3], ['AP6113', '洋流與氣候', 2],
+  ['AP3081', '氣候變遷衝擊與調適', 2], ['SA5009', '氣候變遷與風險評估', 2], ['AP3082', '海岸環境變遷', 2], ['AP6115', '氣候模擬與氣候變遷', 3],
+  ['AP2019', '地球環境經營與管理', 2], ['AP4020', '空氣污染控制理論', 3], ['GP5085', '應用井測與石油系統', 2], ['AP3050', '空氣污染學', 3],
+  ['AP4041', '環境檢測原理', 2]
+);
+// 網站裡原本就有、但沒有課號（或學分待確認）的課：課號 → 既有的 id
+const PROG_INFO_SAME = { GP2004: 'rs', GP3007: 'gis', AP3020: 'atm-stat', AP3080: 'climate', AP3039: 'envsci', AP2042: 'envchem',
+  AP1001: 'atm-intro', AP1002: 'atm-gen', AP3082: 'coast', AP2019: 'dihuanjing', AP4041: 'envtest', GP3088: 'gp3088' };
 
 // 115-2 實際上課時段（依選課系統課表截圖）：'星期:節次'，節次 1–9、Z、A、B；每節 50 分鐘
 const PERIOD = { 1: '08:00', 2: '09:00', 3: '10:00', 4: '11:00', Z: '12:00', 5: '13:00', 6: '14:00', 7: '15:00', 8: '16:00', 9: '17:00', A: '18:00', B: '19:00', C: '20:00' };
@@ -389,6 +426,15 @@ export function buildOfficial(years = [115]) {
     id, name, code: '', credits: 0, creditsUnknown: true, type: category === '通識' ? 'general' : 'elective', category,
     grade, terms, coreGroup: '', tags, equivalents: [], prereq: '', order: courses.length
   }));
+  PROG_INFO_COURSES.forEach(([code, name, credits]) => {
+    const id = PROG_INFO_SAME[code] || code.toLowerCase();
+    const c = courses.find(x => x.id === id);
+    // 系上原本就有開的課（例如環境地球科學）只補學分，照常出現在開課清單；其他只供勾選已修與計算學程
+    if (c) Object.assign(c, { code, credits, creditsUnknown: false, ...(c.id.startsWith('gp') ? {} : { noOffer: true, name }) });
+    else courses.push({ id, name, code, credits, creditsUnknown: false, noOffer: true,
+      type: code.startsWith('CC') ? 'general' : 'elective', category: code.startsWith('CC') ? '核心通識' : '學程採計課程（外系）',
+      grade: '不限', terms: [], coreGroup: '', tags: [], equivalents: [], prereq: '', order: courses.length });
+  });
   GE_1152.forEach(([id, code, name, teacher, credits, , , note]) => {
     const kind = code.startsWith('CC') ? '核心通識' : '通識';
     const c = courses.find(x => x.id === id);
@@ -405,12 +451,12 @@ export function buildOfficial(years = [115]) {
   };
   years.forEach(y => {
     // 上學期：依應修科目表的建議學期
-    courses.forEach((c, i) => { if (c.terms.includes(1) && c.category !== '共同必修' && !c.creditsUnknown && !c.geOnly) add(c, i, `${y}-1`); });
+    courses.forEach((c, i) => { if (c.terms.includes(1) && c.category !== '共同必修' && !c.creditsUnknown && !c.geOnly && !c.noOffer) add(c, i, `${y}-1`); });
     // 下學期：115-2 依選課系統的實際開課清單，其他年度依建議學期
     if (y === 115) courses.forEach((c, i) => { if (OPEN_1152.includes(c.id)) add(c, i, `${y}-2`); });
-    else courses.forEach((c, i) => { if (c.terms.includes(2) && c.category !== '共同必修' && !c.creditsUnknown && !c.geOnly) add(c, i, `${y}-2`); });
+    else courses.forEach((c, i) => { if (c.terms.includes(2) && c.category !== '共同必修' && !c.creditsUnknown && !c.geOnly && !c.noOffer) add(c, i, `${y}-2`); });
     if (y === 115) GE_1152.forEach(([id, , , teacher, , time, room]) => offerings.push({ id: `${id}@115-2`, courseId: id, semester: '115-2', teacher, room, slots: realSlots(time), demo: false }));
   });
   const graduation = Object.fromEntries(Object.keys(VERSIONS).map(y => [y, graduationFor(Number(y))]));
-  return { courses, offerings, programs: PROGRAMS.map((p, i) => ({ ...p, order: i })), graduation };
+  return { courses, offerings, programs: PROGRAMS.map((p, i) => ({ ...p, ...(p.tiers ? { courses: [...new Set(p.tiers.flatMap(t => t.courses))] } : {}), order: i })), graduation };
 }
