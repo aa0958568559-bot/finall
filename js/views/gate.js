@@ -1,6 +1,6 @@
 // F01 登入、申請、等待核可、F03 新手設定
 import { auth, db } from '../services/index.js';
-import { S, loadUser, loadData, saveUser, selectSemester, nowSemester } from '../state.js';
+import { S, loadUser, loadData, saveUser, selectSemester, nowSemester, byGrade } from '../state.js';
 import { esc, toast, openModal, closeModal, modalHead } from '../ui.js';
 import { INTERESTS, TYPE_LABEL, semYear } from '../logic/schedule.js';
 import { core } from '../core.js';
@@ -90,7 +90,7 @@ export function onboard() {
       <input class="input" type="search" data-filter placeholder="🔍 搜尋課名或課號" style="margin:6px 0 10px">
       <p class="small muted" data-filter-empty hidden>找不到符合的課，設定完可以到「我的」自己新增。</p>
       ${[['必修', c => c.type === 'required' || c.category === '共同必修'], ['選修', c => c.type === 'elective' && !/^PE/.test(c.code || '')], ['通識', c => c.type === 'general' && c.category !== '共同必修'], ['體育', c => /^PE/.test(c.code || '')]].map(([label, match]) => {
-        const list = S.catalog.courses.filter(match);
+        const list = byGrade(S.catalog.courses.filter(match), o.grade);
         return `<details class="completed-group fold"><summary><b>${label}</b> <span class="small muted">${list.length} 門</span></summary><div class="option-grid">${list.map(c => `<button class="option ${o.completed.includes(c.id) ? 'on' : ''}" data-filter-item="${esc([c.name, c.code].join(' '))}" data-action="ob-toggle" data-k="completed" data-v="${c.id}" aria-pressed="${o.completed.includes(c.id)}"><b>${esc(c.name)}</b><span class="muted small">${TYPE_LABEL[c.type]}・${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}</span></button>`).join('')}</div></details>`;
       }).join('')}`;
   }

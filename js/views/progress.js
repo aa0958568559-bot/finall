@@ -1,6 +1,6 @@
 import { peStatus, PE1_NEED, PE2_NEED } from '../logic/pe.js';
 // F11 學分進度
-import { S, courseName } from '../state.js';
+import { S, courseName, byGrade } from '../state.js';
 import { esc, progressBar, empty } from '../ui.js';
 import { graduationProgress, programProgress, extraRules, graduationRule } from '../logic/credits.js';
 import { equivalentCourseIds } from '../logic/schedule.js';
@@ -40,7 +40,7 @@ export function render() {
         <p class="small"><b>已修</b>：${pp.doneCourses.map(c => esc(c.name)).join('、') || '無'}</p>
         ${pp.doingCourses.length ? `<p class="small"><b>修課中</b>：${pp.doingCourses.map(c => esc(c.name)).join('、')}</p>` : ''}
         <details class="program-courses"><summary>課程清單・${pr.courses.length} 門</summary>${courseDetails}${pr.note ? `<p class="small muted">${esc(pr.note)}</p>` : ''}</details>
-        <p class="small"><b>建議下一門</b>：${pp.next.slice(0, 3).map(c => `<button class="linklike" data-action="detail" data-id="${c.id}">${esc(c.name)}</button>`).join('、') || '無'}</p>
+        <p class="small"><b>建議下一門</b>：${byGrade(pp.next, S.user.grade).slice(0, 3).map(c => `<button class="linklike" data-action="detail" data-id="${c.id}">${esc(c.name)}</button>`).join('、') || '無'}</p>
       </div>`;
     }).join('')}</div>` : `<div class="card">${empty('還沒選擇目標學程', '<a class="btn secondary small" href="#/me">到「我的」設定</a>')}</div>`}`;
 }

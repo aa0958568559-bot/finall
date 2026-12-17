@@ -32,6 +32,16 @@ export async function loadData() {
 }
 
 // 使用者自己新增的課（選課系統有、網站還沒收錄的課）：存在自己的 users 文件，只加進自己看到的課程清單
+// 依年級排序：本年級的課最前面，再來是較低年級、較高年級，不限年級與研究所課程最後（同組內保持原本順序）
+const GRADE_NO = { 大一: 1, 大二: 2, 大三: 3, 大四: 4 };
+export function gradeRank(c, grade) {
+  const g = GRADE_NO[c.grade], me = Number(grade) || 0;
+  if (!g || !me) return 3;
+  return g === me ? 0 : g < me ? 1 : 2;
+}
+export const byGrade = (list, grade, pick = x => x) =>
+  list.map((x, i) => [x, i]).sort((a, b) => gradeRank(pick(a[0]), grade) - gradeRank(pick(b[0]), grade) || a[1] - b[1]).map(([x]) => x);
+
 // 比對課名用：去掉空白、括號、符號，大小寫一致
 export const normName = t => String(t || '').toLowerCase().replace(/[\s　（）()［］\[\]・·\-－_]/g, '');
 

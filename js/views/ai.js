@@ -1,6 +1,6 @@
 // F07 AI 選課建議
 import { ai } from '../services/index.js';
-import { S, saveUser, offeringsOf, courseName, ratingsMap } from '../state.js';
+import { S, saveUser, offeringsOf, courseName, ratingsMap, byGrade } from '../state.js';
 import { esc, toast, empty } from '../ui.js';
 import { equivalentCourseIds, offeringOf, slotsText, slotText, DAY_LABEL } from '../logic/schedule.js';
 import { requiredMustIds, prefillRequiredPlan } from '../logic/requirements.js';
@@ -35,7 +35,7 @@ export function render() {
   const pr = prefs();
   const offs = offeringsOf(p.semester);
   const requiredIds = required();
-  const options = offs.map(o => o.courseId).filter(id => !(p.completed || []).includes(id) && !requiredIds.includes(id));
+  const options = byGrade(offs.map(o => o.courseId).filter(id => !(p.completed || []).includes(id) && !requiredIds.includes(id)), p.grade, id => S.courseMap[id] || {});
   const chips = (key) => pr[key].length
     ? manualPrefs()[key].map(id => `<button class="chip on" data-action="ai-remove" data-k="${key}" data-v="${id}" aria-label="移除 ${esc(courseName(id))}">${esc(courseName(id))} ✕</button>`).join('') || '<span class="small muted">（未設定）</span>'
     : '<span class="small muted">（未設定）</span>';

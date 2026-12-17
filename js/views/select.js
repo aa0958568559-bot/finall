@@ -1,6 +1,6 @@
 import { peBlock, peStatus } from '../logic/pe.js';
 // F04 選課助手、F05 不能上課的時段、F08 確定課程與模式切換
-import { S, normName, saveUser, offeringsOf, courseName, ratingsMap } from '../state.js';
+import { S, normName, gradeRank, saveUser, offeringsOf, courseName, ratingsMap } from '../state.js';
 import { esc, toast, timetable, empty } from '../ui.js';
 import { conflictsFor, equivalentCourseIds, equivalentHits, offeringOf, slotText, slotsText, toMin, TYPE_LABEL, DAY_LABEL } from '../logic/schedule.js';
 import { programsOf, sumCredits } from '../logic/credits.js';
@@ -40,7 +40,7 @@ export function render() {
   const list = offerings.map(o => ({ o, c: S.courseMap[o.courseId] })).filter(({ o, c }) => c &&
     (f.type === 'all' ? (q || !/^PE/.test(c.code || '')) : f.type === 'pe' ? /^PE/.test(c.code || '') : c.type === f.type && !/^PE/.test(c.code || '')) && (!f.mine || mine.has(c.id)) &&
     (!q || c.name.toLocaleLowerCase().includes(query) || String(c.code || c.id).toLocaleLowerCase().includes(query) || o.teacher.includes(q)))
-    .sort((a, b) => Number(isGradeRequired(b.c, p.grade)) - Number(isGradeRequired(a.c, p.grade)));
+    .map((x, i) => [x, i]).sort(([a, i], [b, j]) => Number(isGradeRequired(b.c, p.grade)) - Number(isGradeRequired(a.c, p.grade)) || gradeRank(a.c, p.grade) - gradeRank(b.c, p.grade) || i - j).map(([x]) => x);
 
   const cards = list.map(({ o, c }) => {
     const inPlan = plan.includes(c.id);

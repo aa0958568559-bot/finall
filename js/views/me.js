@@ -1,6 +1,6 @@
 // 我的：基本資料、興趣、目標學程、已修課程、學期狀態、我的回報（F03 修改、F08、F16）
 import { db, auth } from '../services/index.js';
-import { S, saveUser, selectSemester, courseName, normName } from '../state.js';
+import { S, saveUser, selectSemester, courseName, normName, byGrade } from '../state.js';
 import { esc, toast } from '../ui.js';
 import { INTERESTS } from '../logic/schedule.js';
 import { ROLE_LABEL } from '../logic/share.js';
@@ -26,11 +26,11 @@ export function render() {
   const courseLabel = c => `${esc(c.name)}（${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}）${c.custom ? ' <span class="tag">自訂</span>' : ''}`;
   const item = (c, on) => `<label class="row small check" data-filter-item="${esc([c.name, c.code].join(' '))}"><input type="checkbox" name="completed" value="${c.id}" ${on ? 'checked' : ''}> ${courseLabel(c)}${c.custom ? ` <button type="button" class="btn ghost" style="padding:2px 8px;font-size:12px" data-action="del-custom" data-id="${c.id}">刪除</button>` : ''}</label>`;
   const uncheckedCourses = courseGroups.map(([, label, matches]) => {
-    const courses = S.catalog.courses.filter(c => matches(c) && !completed.has(c.id));
+    const courses = byGrade(S.catalog.courses.filter(c => matches(c) && !completed.has(c.id)), p.grade);
     return `<details class="completed-group fold"><summary><b>${label}</b> <span class="small muted">${courses.length} 門可勾選</span></summary>${courses.length ? `<div class="two-col">${courses.map(c => item(c, false)).join('')}</div>` : '<p class="small muted">目前沒有可勾選的課程。</p>'}</details>`;
   }).join('');
   const checkedCourses = courseGroups.map(([, label, matches]) => {
-    const courses = S.catalog.courses.filter(c => matches(c) && completed.has(c.id));
+    const courses = byGrade(S.catalog.courses.filter(c => matches(c) && completed.has(c.id)), p.grade);
     return courses.length ? `<section class="completed-group"><h3>${label}</h3><div class="two-col">${courses.map(c => item(c, true)).join('')}</div></section>` : '';
   }).join('');
   return `
