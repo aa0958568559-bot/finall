@@ -376,10 +376,10 @@ const PE_TEAMS = [
   ['781', '女子高爾夫球隊', '陳政達'], ['791', '女子游泳隊', '鄭國輝、沈淑貞'], ['801', '女子柔道隊', '劉振華'], ['821', '女子跆拳道隊', '余宏群'],
   ['831', '女子田徑隊', '吳治翰'], ['841', '舞蹈隊', '張桂菱']
 ];
-const peRows = () => {
-  const rows = PE1_TERM1.map(([sec, t, time]) => ({ code: `PE1011-${sec}`, name: `大一體育（${sec}班）`, t, time, room: 'YH-1', credits: 0,
+const peRows = term => {
+  const rows = (term === 1 ? PE1_TERM1 : PE1_TERM2).map(([sec, t, time]) => ({ code: `PE10${term === 1 ? '11' : '22'}-${sec}`, name: `大一體育（${term === 1 ? '上' : '下'}）${sec}班`, t, time, room: 'YH-1', credits: 0,
     cat: '體育（大一體育）', grade: '大一', note: '0 學分必修。重修大一體育請至體育室教學組拿密碼卡' }));
-  PE2_TERM1.forEach(([code, sec, name, t, time, room, extra = '']) => {
+  (term === 1 ? PE2_TERM1 : PE2_TERM2).forEach(([code, sec, name, t, time, room, extra = '']) => {
     const id = sec ? `${code}-${sec}` : code, nm = sec ? `${name}（${sec}班）` : name;
     rows.push({ code: id, name: nm, t, time, room, credits: 0, cat: '體育（興趣選課）', grade: '大二',
       note: `0 學分必修。限二三四年級未修過此課者選修${extra ? '；' + extra : ''}` });
@@ -388,10 +388,57 @@ const peRows = () => {
   });
   PE_TEAMS.forEach(([n, name, t]) => [['2', 0, '大二', '體育（興趣選課）', '0 學分必修，限二年級'], ['3', 0, '大三', '體育（興趣選課）', '0 學分必修，限三、四年級'],
     ['4', 1, '大四', '體育（選修，不列入畢業學分）', '1 學分選修，不列入畢業學分']].forEach(([lv, credits, grade, cat, head]) =>
-    rows.push({ code: `PE${lv}${n}`, name: credits ? `${name}（1 學分選修）` : name, t, time: '6:34', room: '依教練安排', credits, cat, grade,
+    rows.push({ code: `PE${lv}${n.slice(0, 2)}${term}`, name: credits ? `${name}（1 學分選修）` : name, t: term === 2 && /高爾夫/.test(name) ? '邱文聲' : t, time: '6:34', room: '依教練安排', credits, cat, grade,
       note: `${head}。初選需經教練同意，代表隊合班訓練，詳細訓練時間請洽教練` })));
   return rows;
 };
+
+// 下學期體育
+const PE1_TERM2 = [
+  ['A', '沈淑貞', '1:34'], ['B', '待公告', '1:56'], ['C', '吳文郁', '1:56'], ['D', '待公告', '4:78'], ['E', '張桂菱', '4:78'],
+  ['F', '林國威', '3:12'], ['G', '陳冠錦', '2:56'], ['H', '待公告', '1:34'], ['I', '沈淑貞', '2:78'], ['J', '待公告', '3:12'],
+  ['K', '吳文郁', '3:34'], ['L', '黃相瑋', '1:78'], ['M', '劉振華', '5:12'], ['N', '鄭國輝', '5:12'], ['O', '邱文聲', '4:12'],
+  ['P', '鄭國輝', '4:12'], ['Q', '張哲千', '2:56'], ['R', '張桂菱', '4:34'], ['S', '陳冠錦', '4:56'], ['T', '余宏群', '4:34'],
+  ['U', '邱文聲', '3:78'], ['V', '吳治翰', '3:78'], ['W', '余宏群', '3:56'], ['X', '鄭貴中', '5:34'], ['Y', '林國威', '5:56'],
+  ['Z', '鄭貴中', '5:56'], ['1', '待公告', '5:78'], ['2', '林國威', '5:78'], ['3', '吳治翰', '5:34'], ['4', '張哲千', '3:56']
+];
+const PE2_TERM2 = [
+  ['PE2051', 'A', '籃球入門', '陳冠錦', '1:56', '籃球場'], ['PE2051', 'B', '籃球入門', '陳冠錦', '1:78', '籃球場'],
+  ['PE2051', 'C', '籃球入門', '陳冠錦', '2:78', '籃球場'], ['PE2051', 'D', '籃球入門', '陳冠錦', '3:34', '籃球場'],
+  ['PE2051', 'E', '籃球入門', '陳冠錦', '3:56', '籃球場'], ['PE2051', 'F', '籃球入門', '陳冠錦', '4:78', '籃球場'],
+  ['PE2071', 'A', '排球入門', '鄭貴中', '1:56', '排球場'], ['PE2071', 'B', '排球入門', '鄭貴中', '3:78', '排球場'],
+  ['PE2071', 'C', '排球入門', '鄭貴中', '4:56', '排球場'],
+  ['PE2091', '', '慢速壘球', '邱文聲', '2:78', '壘球場'],
+  ['PE2101', 'A', '羽球入門', '張哲千', '1:78', 'YH-2'], ['PE2101', 'B', '羽球入門', '黃相瑋', '2:56', 'YH-2'],
+  ['PE2101', 'C', '羽球入門', '黃相瑋', '2:78', 'YH-2'], ['PE2101', 'D', '羽球入門', '黃相瑋', '3:56', 'YH-2'],
+  ['PE2101', 'E', '羽球入門', '張哲千', '4:34', 'YH-2'], ['PE2101', 'F', '羽球入門', '黃相瑋', '5:34', 'YH-2'],
+  ['PE2111', '', '羽球競技', '黃相瑋', '3:34', 'YH-2', '限已修過羽球入門者'],
+  ['PE2121', 'A', '網球入門', '張哲千', '2:78', '網球場'], ['PE2121', 'B', '網球入門', '張哲千', '3:78', '網球場'],
+  ['PE2121', 'C', '網球入門', '張哲千', '4:78', '網球場'],
+  ['PE2161', 'A', '保齡球概論', '余宏群', '5:56', 'YH-3'], ['PE2161', 'B', '保齡球概論', '余宏群', '5:78', 'YH-3'],
+  ['PE2171', 'A', '游泳概論', '鄭貴中', '1:78', 'YH-3'], ['PE2171', 'B', '游泳概論', '鄭國輝', '3:34', '室內游泳池'],
+  ['PE2181', 'A', '瑜珈術', '張桂菱', '1:12', '韻律教室'], ['PE2181', 'B', '瑜珈術', '張桂菱', '1:34', '韻律教室'],
+  ['PE2181', 'C', '瑜珈術', '張桂菱', '5:34', '韻律教室'],
+  ['PE2211', '', '有氧舞蹈', '沈淑貞', '2:56', '韻律教室', '請著乾淨鞋子入場'],
+  ['PE2221', 'A', '爵士舞', '沈淑貞', '4:34', '韻律教室', '請著乾淨鞋子入場'], ['PE2221', 'B', '爵士舞', '沈淑貞', '4:56', '韻律教室', '請著乾淨鞋子入場'],
+  ['PE2231', 'A', '拉丁有氧', '沈淑貞', '3:34', '韻律教室', '請著乾淨鞋子入場'], ['PE2231', 'B', '拉丁有氧', '沈淑貞', '3:56', '韻律教室', '請著乾淨鞋子入場'],
+  ['PE2241', '', '柔道', '劉振華', '5:34', '柔道教室'],
+  ['PE2251', '', '防身術', '余宏群', '3:78', '柔道教室'],
+  ['PE2301', 'A', '健身運動', '吳治翰', '1:56', '健身房'], ['PE2301', 'B', '健身運動', '邱文聲', '1:78', '健身房'],
+  ['PE2301', 'C', '健身運動', '邱文聲', '2:56', '健身房'], ['PE2301', 'D', '健身運動', '邱文聲', '3:34', '健身房'],
+  ['PE2301', 'E', '健身運動', '鄭貴中', '3:56', '健身房'], ['PE2301', 'F', '健身運動', '吳治翰', '4:34', '健身房'],
+  ['PE2301', 'G', '健身運動', '邱文聲', '1:34', '健身房'],
+  ['PE2322', 'A', '適應體育', '待公告', '4:78', 'YH-3', '須持近三個月內教學醫院診斷證明'], ['PE2322', 'B', '適應體育', '待公告', '4:9A', 'YH-3', '須持近三個月內教學醫院診斷證明'],
+  ['PE2331', 'A', '桌球入門', '吳文郁', '1:78', '國民運動中心'], ['PE2331', 'B', '桌球入門', '吳文郁', '2:56', '國民運動中心'],
+  ['PE2331', 'C', '桌球入門', '吳文郁', '2:78', '國民運動中心'], ['PE2331', 'D', '桌球入門', '吳文郁', '3:56', '國民運動中心'],
+  ['PE2331', 'E', '桌球入門', '吳文郁', '4:34', '國民運動中心'],
+  ['PE2371', 'A', '傳統武術入門', '鄭國輝', '1:34', '籃球場'], ['PE2371', 'B', '傳統武術入門', '鄭國輝', '5:56', '籃球場'],
+  ['PE2381', 'A', '定向運動', '余宏群', '2:56', 'TR-A204'], ['PE2381', 'B', '定向運動', '余宏群', '4:56', 'TR-A204'],
+  ['PE2381', 'C', '定向運動', '余宏群', '4:78', 'TR-A204'],
+  ['PE2411', 'A', '健康慢跑', '吳治翰', '1:34', '操場'], ['PE2411', 'B', '健康慢跑', '吳治翰', '4:78', '操場'],
+  ['PE2422', '', '現代舞', '張桂菱', '3:78', '舞蹈教室'],
+  ['PE2571', '', '進階游泳', '鄭國輝', '4:56', '室內游泳池', '限已修過游泳概論者']
+];
 
 export const EXTRA_COURSES = EXTRA_OTHER;
 export const CORE_GROUP_LABEL = { math: '分析數學與物理', geo: '地質', hydro: '水文與海洋' };
@@ -740,12 +787,13 @@ export function buildOfficial(years = [115]) {
       grade: '不限', terms: [t1 && 1, t2 && 2].filter(Boolean), noGrad: true, geOnly: true, coreGroup: '', tags: [], equivalents: [],
       prereq: '曾修過同一科課程、外籍生（含陸生）不得選修。全民國防學分通常不計入畢業學分', order: courses.length });
   });
-  const PE = peRows();
+  const PE = [1, 2].flatMap(term => peRows(term).map(r => ({ ...r, term })));
   PE.forEach(r => {
     const id = r.code.toLowerCase();
-    if (courses.some(c => c.id === id)) return;
+    const old = courses.find(c => c.id === id);
+    if (old) { if (/^PE/.test(old.code) && !old.terms.includes(r.term)) old.terms = [...old.terms, r.term].sort(); return; }
     courses.push({ id, name: r.name, code: r.code, credits: r.credits, creditsUnknown: false, type: 'elective', category: r.cat, grade: r.grade,
-      terms: [1], noGrad: true, geOnly: true, coreGroup: '', tags: [], equivalents: [], prereq: r.note, order: courses.length });
+      terms: [r.term], noGrad: true, geOnly: true, coreGroup: '', tags: [], equivalents: [], prereq: r.note, order: courses.length });
   });
   courses.forEach(applyGeRule);
   const offerings = [];
@@ -767,7 +815,7 @@ export function buildOfficial(years = [115]) {
     // 下學期：115-2 依選課系統的實際開課清單，其他年度依建議學期
     if (y === 115) courses.forEach((c, i) => { if (OPEN_1152.includes(c.id)) add(c, i, `${y}-2`); });
     else courses.forEach((c, i) => { if (c.terms.includes(2) && c.category !== '共同必修' && !c.creditsUnknown && !c.geOnly && !c.noOffer) add(c, i, `${y}-2`); });
-    PE.forEach(r => offerings.push({ id: `${r.code.toLowerCase()}@${y}-1`, courseId: r.code.toLowerCase(), semester: `${y}-1`, teacher: r.t, room: r.room, slots: realSlots(r.time), demo: false }));
+    PE.forEach(r => offerings.push({ id: `${r.code.toLowerCase()}@${y}-${r.term}`, courseId: r.code.toLowerCase(), semester: `${y}-${r.term}`, teacher: r.t, room: r.room, slots: realSlots(r.time), demo: false }));
     MN_COURSES.forEach(([code, , t1, t2]) => [[t1, 1], [t2, 2]].forEach(([t, term]) => {
       if (t) offerings.push({ id: `${code.toLowerCase()}@${y}-${term}`, courseId: code.toLowerCase(), semester: `${y}-${term}`, teacher: t[0], room: t[2], slots: realSlots(t[1]), demo: false });
     }));
