@@ -795,6 +795,11 @@ export function buildOfficial(years = [115]) {
     courses.push({ id, name: r.name, code: r.code, credits: r.credits, creditsUnknown: false, type: 'elective', category: r.cat, grade: r.grade,
       terms: [r.term], noGrad: true, geOnly: true, coreGroup: '', tags: [], equivalents: [], prereq: r.note, order: courses.length });
   });
+  // 舊課號（111～113 入學用）：和新課號是同一門課，不再開課，只留給舊生勾選已修
+  [['gp3089', 'gp3026'], ['gp3090', 'gp3034']].forEach(([old, now]) => {
+    const c = courses.find(x => x.id === old), n = courses.find(x => x.id === now);
+    if (c && n) Object.assign(c, { noOffer: true, terms: [], geOnly: true, name: `${c.name}（舊課號，同${n.name}）` });
+  });
   courses.forEach(applyGeRule);
   const offerings = [];
   const add = (c, i, sem) => {

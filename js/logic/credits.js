@@ -72,7 +72,7 @@ export function programProgress(program, profile, courseMap) {
     doing: doingC.reduce((s, c) => s + c.credits, 0),
     doneCourses: done,
     doingCourses: doingC,
-    next: program.courses.filter(id => !planned.has(id) && !doneIds.has(id)).map(id => courseMap[id]).filter(Boolean)
+    next: program.courses.filter(id => !planned.has(id) && !doneIds.has(id)).map(id => courseMap[id]).filter(c => c && !c.noOffer)
   };
 }
 
