@@ -229,6 +229,32 @@ const TERM1 = [
   ['GP9998', '研究實習', 0, '選', '', '教授群', '', '今年已停開', 'stop']
 ];
 
+// 上學期核心通識（依選課系統「核心通識課程」截圖）：[課號, 課名, 授課教師, 學分, 時段, 教室, 備註, 停開]
+const GE_TERM1 = [
+  ['CC0109', '亞洲藝術', '李宜蓁', 2, '3:34', 'TR-A203', ''],
+  ['CC0129', '中國文明變遷', '李孝悌', 2, '1:78', 'C2-101', '今年已停開', 'stop'],
+  ['CC0130', '台灣文明變遷', '鄭政誠', 2, '1:78', 'O-122', '修過 CC0106 台灣文明變遷者請勿重複修讀'],
+  ['CC0137', '哲學概論', '孫雲平', 3, '2:789', 'C2-101', ''],
+  ['CC0141', '邏輯與批判思考', '黃崇修', 2, '3:67', 'C2-101', ''],
+  ['CC0144', '文化展演－崑劇與台灣傳統戲曲', '李元皓', 2, '2:56', 'C2-101', ''],
+  ['CC0201', '腦與學習', '吳嫻', 2, '4:56', 'TR-A203', '須準時全程參加第一堂課才有選修資格（第一堂課後發密碼卡）'],
+  ['CC0202', '基因與遺傳', '范世榮、陳盛良', 2, '2:78', 'S5-113', ''],
+  ['CC0204', '認識地球', '王國英、詹忠翰、林殷順', 2, '2:56', 'TR-A001', '修過地球系統科學概論（GP1010、AP1010、SS1010）不得選修'],
+  ['CC0208', '物理之美', '朱慶琪', 2, '4:78', 'S4-202', ''],
+  ['CC0212', '神秘的宇宙', '饒兆聰', 2, '4:56', 'TR-A001', ''],
+  ['CC0213', '全球環境變遷', '錢樺、張竝瑜、曾國欣、鄭懷傑、林沛練', 2, '4:34', 'TR-A203', '修過 CC0205 全球環境變遷者不得選修'],
+  ['CC0217', '普通心理學', '謝宜蕙', 2, '3:56', 'TR-A203', '選修「生科職涯學分學程」者請向授課老師拿密碼卡'],
+  ['CC0301', '工程與文明', '吳瑞賢', 2, '3:34', 'E-134', ''],
+  ['CC0312', '材料，改變我們的世界', '張博凱', 2, '2:56', 'TR-A203', ''],
+  ['CC0315', '化學與生活', '陳家原', 2, '4:78', 'TR-A203', '修過 CC0210 化學與生活者勿重複；理學院、生醫理工學院學生不得選修'],
+  ['CC0414', '管理學', '李憶萱', 2, '1:56', 'O-214', ''],
+  ['CC0416', '法律的世界', '楊君仁', 2, '2:56', 'O-122', ''],
+  ['CC0417', '社會學的想像', '李廣均', 2, '2:56', 'TR-A201', ''],
+  ['CC0418', '當代政治分析', '鍾國允', 2, '4:78', 'O-122', '修過 CC0403 當代政治分析者請勿重複修習'],
+  ['CC0424', '社會參與之導航與探索', '蔡錫錚、鄭揚宜、吳忻怡', 2, '2:ABC', 'O-214', ''],
+  ['CC0426', '數位傳播素養與批判思考', '鄭揚宜', 2, '1:56', 'A-113', 'A 班；另有 B 班：王俐容，週四 5-6 節，TR-A003']
+];
+
 export const EXTRA_COURSES = EXTRA_OTHER;
 export const CORE_GROUP_LABEL = { math: '分析數學與物理', geo: '地質', hydro: '水文與海洋' };
 
@@ -562,6 +588,15 @@ export function buildOfficial(years = [115]) {
   // 之前有、但上學期清單沒有的 GP 課 → 只在下學期
   courses.forEach(c => { if (/^GP/.test(c.code || '') && !codeParts(c).some(k => term1Codes.has(k)) && c.terms.includes(1)) c.terms = [2]; });
   courses.forEach(applyGeRule);
+  // 上學期核心通識：已有的課加上「上學期」，沒有的補上
+  GE_TERM1.forEach(([code, name, , credits, , , note]) => {
+    const c = courses.find(x => codeParts(x).includes(code));
+    if (c) Object.assign(c, { terms: [...new Set([1, ...(c.terms || [])])].sort(), noOffer: false, creditsUnknown: false, credits, geOnly: true,
+      ...(note && !c.prereq ? { prereq: note } : {}) });
+    else courses.push({ id: code.toLowerCase(), name, code, credits, creditsUnknown: false, type: 'general', category: '核心通識',
+      grade: '不限', terms: [1], geOnly: true, coreGroup: '', tags: [], equivalents: [], prereq: note, order: courses.length });
+  });
+  courses.forEach(applyGeRule);
   const offerings = [];
   const add = (c, i, sem) => {
     const t1 = sem.endsWith('-1') && TERM1.find(t => codeParts(c).includes(t[0]));
@@ -581,6 +616,10 @@ export function buildOfficial(years = [115]) {
     // 下學期：115-2 依選課系統的實際開課清單，其他年度依建議學期
     if (y === 115) courses.forEach((c, i) => { if (OPEN_1152.includes(c.id)) add(c, i, `${y}-2`); });
     else courses.forEach((c, i) => { if (c.terms.includes(2) && c.category !== '共同必修' && !c.creditsUnknown && !c.geOnly && !c.noOffer) add(c, i, `${y}-2`); });
+    GE_TERM1.forEach(([code, , teacher, , time, room, , stop]) => {
+      const c = courses.find(x => codeParts(x).includes(code));
+      if (c && !stop) offerings.push({ id: `${c.id}@${y}-1`, courseId: c.id, semester: `${y}-1`, teacher, room, slots: realSlots(time), demo: false });
+    });
     if (y === 115) GE_1152.forEach(([id, , , teacher, , time, room]) => offerings.push({ id: `${id}@115-2`, courseId: id, semester: '115-2', teacher, room, slots: realSlots(time), demo: false }));
   });
   const graduation = Object.fromEntries(Object.keys(VERSIONS).map(y => [y, graduationFor(Number(y))]));
