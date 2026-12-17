@@ -1,7 +1,8 @@
 // F01 登入、申請、等待核可、F03 新手設定
 import { auth, db } from '../services/index.js';
 import { S, loadUser, loadData, saveUser, selectSemester, nowSemester, byGrade } from '../state.js';
-import { esc, toast, openModal, closeModal, modalHead } from '../ui.js';
+import { esc, toast, openModal, closeModal, modalHead, filterBar } from '../ui.js';
+import { fTags, KINDS, GRADES } from '../logic/catalog.js';
 import { INTERESTS, TYPE_LABEL, semYear } from '../logic/schedule.js';
 import { core } from '../core.js';
 
@@ -87,11 +88,10 @@ export function onboard() {
       <div class="option-grid">${S.catalog.programs.map(p => `<button class="option ${o.programs.includes(p.id) ? 'on' : ''}" data-action="ob-toggle" data-k="programs" data-v="${p.id}" aria-pressed="${o.programs.includes(p.id)}"><b>${esc(p.name)}</b><span class="muted small">${p.kind}・需 ${p.need} 學分</span></button>`).join('')}</div>`;
   } else {
     body = `<h2>你已經修過哪些課？</h2><p class="muted small">勾選已經修完並及格的課，系統才算得出你還差多少學分。找不到的課，設定完可以到「我的 → 已修課程」自己新增。</p>
-      <input class="input" type="search" data-filter placeholder="🔍 搜尋課名或課號" style="margin:6px 0 10px">
-      <p class="small muted" data-filter-empty hidden>找不到符合的課，設定完可以到「我的」自己新增。</p>
+      ${filterBar('ob-done', [['g', '年級', GRADES], ['k', '類別', KINDS]], '搜尋課名或課號')}
       ${[['必修', c => c.type === 'required' || c.category === '共同必修'], ['選修', c => c.type === 'elective' && !/^PE/.test(c.code || '')], ['通識', c => c.type === 'general' && c.category !== '共同必修'], ['體育', c => /^PE/.test(c.code || '')]].map(([label, match]) => {
         const list = byGrade(S.catalog.courses.filter(match), o.grade);
-        return `<details class="completed-group fold"><summary><b>${label}</b> <span class="small muted">${list.length} 門</span></summary><div class="option-grid">${list.map(c => `<button class="option ${o.completed.includes(c.id) ? 'on' : ''}" data-filter-item="${esc([c.name, c.code].join(' '))}" data-action="ob-toggle" data-k="completed" data-v="${c.id}" aria-pressed="${o.completed.includes(c.id)}"><b>${esc(c.name)}</b><span class="muted small">${TYPE_LABEL[c.type]}・${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}</span></button>`).join('')}</div></details>`;
+        return `<details class="completed-group fold"><summary><b>${label}</b> <span class="small muted" data-gcount="${list.length} 門">${list.length} 門</span></summary><div class="option-grid">${list.map(c => `<button class="option ${o.completed.includes(c.id) ? 'on' : ''}" data-filter-item="${esc([c.name, c.code].join(' '))}" data-f="${fTags(c)}" data-action="ob-toggle" data-k="completed" data-v="${c.id}" aria-pressed="${o.completed.includes(c.id)}"><b>${esc(c.name)}</b><span class="muted small">${TYPE_LABEL[c.type]}・${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}</span></button>`).join('')}</div></details>`;
       }).join('')}`;
   }
   return `<div class="onboard"><div class="onboard-card">

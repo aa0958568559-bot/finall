@@ -1,6 +1,7 @@
 // F12 考古題庫（瀏覽、檢視、上傳、學長姐重點）、F13 臨時抱佛腳
 import { db, ai } from '../services/index.js';
-import { S, refresh, courseName, teacherHistory, latestTeacherHistory, nowSemester } from '../state.js';
+import { S, refresh, courseName, teacherHistory, latestTeacherHistory, nowSemester, openOf } from '../state.js';
+import { kindOf, gradeKeyOf, KINDS, GRADES } from '../logic/catalog.js';
 import { esc, toast, openModal, closeModal, modalHead, empty } from '../ui.js';
 import { EXAM_TYPES, semYear } from '../logic/schedule.js';
 import { shareText, STATUS_LABEL } from '../logic/share.js';
@@ -49,23 +50,28 @@ export function render() {
     // 正在修的課：本學期課表裡、而且有考古題的課
     const current = new Set(S.user.plan || []);
     const currentList = allWithExams.filter(x => current.has(x.c.id));
-    // 預設：有正在修的課就先看這些；否則看已修；都沒有就顯示全部
-    if (!s.filterTouched) s.courseFilter = currentList.length ? 'current' : allWithExams.some(x => completed.has(x.c.id)) ? 'completed' : 'all';
-    const has = s.courseFilter === 'current' ? currentList : allWithExams.filter(({ c }) => s.courseFilter === 'completed' ? completed.has(c.id)
-      : s.courseFilter === 'required' ? c.type === 'required' || c.category === '共同必修'
-      : s.courseFilter === 'other' ? ['elective', 'general'].includes(c.type) && c.category !== '共同必修' : true);
-    const examFilter = [
-      ['current', `只看正在修的課（${currentList.length}）`],
-      ['completed', `只看已修課程（${allWithExams.filter(x => completed.has(x.c.id)).length}）`],
-      ['required', `只看必修課（${allWithExams.filter(x => x.c.type === 'required' || x.c.category === '共同必修').length}）`],
-      ['other', `只看選修／通識（${allWithExams.filter(x => ['elective', 'general'].includes(x.c.type) && x.c.category !== '共同必修').length}）`]
-    ];
+    // 篩選（可複選）：範圍（正在修／已修）、類別、年級。預設有正在修的課就先看這些；否則看已修；都沒有就顯示全部
+    const ef = s.ef || (s.ef = { scope: [], k: [], g: [] });
+    if (!s.filterTouched) ef.scope = currentList.length ? ['current'] : allWithExams.some(x => completed.has(x.c.id)) ? ['completed'] : [];
+    const has = allWithExams.filter(({ c }) =>
+      (!ef.scope.length || (ef.scope.includes('current') && current.has(c.id)) || (ef.scope.includes('completed') && completed.has(c.id))) &&
+      (!ef.k.length || ef.k.includes(kindOf(c))) && (!ef.g.length || ef.g.includes(gradeKeyOf(c))));
+    const nSel = ef.scope.length + ef.k.length + ef.g.length;
+    const active = !!s.q || nSel > 0;
+    const fchip = (g, v, l) => { const on = ef[g].includes(v); return `<button type="button" class="chip ${on ? 'on' : ''}" data-action="ex-f" data-g="${g}" data-v="${v}" aria-pressed="${on}">${l}</button>`; };
+    const panel = `<details class="filter-panel" data-gkey="ex-panel" ${openOf('ex-panel', true) ? 'open' : ''}><summary>篩選條件<span class="small muted">${nSel ? `（已選 ${nSel} 項）` : '（可複選）'}</span></summary>
+      <div class="ff-group"><span class="ff-label">範圍</span><div class="chips">${fchip('scope', 'current', `正在修的課（${currentList.length}）`)}${fchip('scope', 'completed', `已修過的課（${allWithExams.filter(x => completed.has(x.c.id)).length}）`)}</div></div>
+      <div class="ff-group"><span class="ff-label">類別</span><div class="chips">${KINDS.map(([v, l]) => fchip('k', v, l)).join('')}</div></div>
+      <div class="ff-group"><span class="ff-label">年級</span><div class="chips">${GRADES.map(([v, l]) => fchip('g', v, l)).join('')}</div></div>
+      ${nSel ? '<button type="button" class="btn ghost small" data-action="ex-filter-reset">清除條件，顯示全部</button>' : ''}
+    </details>`;
+    const tile = ({ c, list }) => `<button class="card course-tile" data-action="ex-course" data-id="${c.id}"><b>${esc(c.name)}</b><span class="small muted">${list.length} 份${list.some(e => e.year) ? `・最新 ${Math.max(...list.filter(e => e.year).map(e => e.year))} 學年度` : ''}</span></button>`;
+    const groups = KINDS.map(([k, l]) => [k, l, has.filter(x => kindOf(x.c) === k)]).filter(g => g[2].length);
     return `${head}
       <form data-form="exam-search" class="search-big"><input name="q" class="input" placeholder="輸入課名或課號，例如：微分方程" value="${esc(s.q)}" aria-label="搜尋課名或課號"><button class="btn">搜尋</button></form>
-      <div class="exam-course-filters" role="group" aria-label="依修課類別篩選">${examFilter.map(([key, label]) => `<button class="btn exam-filter-btn ${s.courseFilter === key ? 'secondary' : 'outline'}" data-action="ex-filter" data-v="${key}" aria-pressed="${s.courseFilter === key}">${label}</button>`).join('')}</div>
-      ${s.courseFilter !== 'all' && has.length ? '<button class="btn ghost small" data-action="ex-filter-reset">顯示全部課程</button>' : ''}
-      ${has.length ? `<div class="grid grid-3">${has.map(({ c, list }) => `<button class="card course-tile" data-action="ex-course" data-id="${c.id}"><b>${esc(c.name)}</b><span class="small muted">${list.length} 份${list.some(e => e.year) ? `・最新 ${Math.max(...list.filter(e => e.year).map(e => e.year))} 學年度` : ''}</span></button>`).join('')}</div>`
-        : `<div class="card exam-empty">${empty(s.courseFilter !== 'all' ? '這個篩選條件下沒有考古題' : s.q ? `找不到「${esc(s.q)}」的考古題` : '還沒有你看得到的考古題', s.courseFilter !== 'all' ? '<button class="btn secondary small" data-action="ex-filter-reset">顯示全部課程</button>' : '<button class="btn secondary small" data-action="upload-open">上傳第一份</button>')}</div>`}
+      ${panel}
+      ${has.length ? groups.map(([k, l, items]) => `<details class="fold course-group" data-gkey="ex-${k}" ${active || openOf('ex-' + k, items.length <= 9) ? 'open' : ''}><summary><b>${l}</b> <span class="small muted">${items.length} 門課</span></summary><div class="grid grid-3">${items.map(tile).join('')}</div></details>`).join('')
+        : `<div class="card exam-empty">${empty(nSel ? '這個篩選條件下沒有考古題' : s.q ? `找不到「${esc(s.q)}」的考古題` : '還沒有你看得到的考古題', nSel ? '<button class="btn secondary small" data-action="ex-filter-reset">清除條件，顯示全部</button>' : '<button class="btn secondary small" data-action="upload-open">上傳第一份</button>')}</div>`}
       ${s.q && byCourse.some(x => !x.list.length) ? `<p class="small muted" style="margin-top:12px">${byCourse.filter(x => !x.list.length).map(x => esc(x.c.name)).join('、')} 目前沒有考古題。</p>` : ''}`;
   }
 
@@ -337,8 +343,12 @@ export const actions = {
   'ex-course'(el) { location.hash = `#/exams?course=${el.dataset.id}`; },
   'ex-back'() { S.ui.ex = { ...st(), course: '', cram: false }; location.hash = '#/exams'; },
   'ex-type'(el) { st().type = el.dataset.v; core.render(); },
-  'ex-filter'(el) { const s = st(); s.filterTouched = true; s.courseFilter = s.courseFilter === el.dataset.v ? 'all' : el.dataset.v; core.render(); },
-  'ex-filter-reset'() { st().courseFilter = 'all'; core.render(); },
+  'ex-f'(el) {
+    const s = st(), { g, v } = el.dataset; s.filterTouched = true;
+    s.ef[g] = s.ef[g].includes(v) ? s.ef[g].filter(x => x !== v) : [...s.ef[g], v];
+    core.render();
+  },
+  'ex-filter-reset'() { const s = st(); s.filterTouched = true; s.ef = { scope: [], k: [], g: [] }; core.render(); },
   'ex-view'(el) { viewExam(el.dataset.id); },
   'pg-move'(el) {
     const box = el.closest('.modal'); const { imgs, cur } = currentPage(box);

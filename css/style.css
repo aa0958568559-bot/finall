@@ -436,3 +436,22 @@ details.fold > summary::-webkit-details-marker { display: none; }
 details.fold > summary::before { content: '▶'; display: inline-block; margin-right: 8px; font-size: 11px; transition: transform .15s; }
 details.fold[open] > summary::before { transform: rotate(90deg); }
 details.fold[open] > summary { margin-bottom: 10px; }
+
+/* 搜尋按鈕＋多選篩選欄位 */
+.search { display: flex; gap: 6px; align-items: center; }
+.search input { flex: 1; }
+.search-go { border: none; background: var(--primary); color: #fff; border-radius: 99px; padding: 9px 16px; font: inherit; font-size: .875rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.search-go:hover { filter: brightness(.95); }
+.filter-bar { margin: 8px 0 6px; }
+.search-inline { display: flex; gap: 8px; }
+.search-inline .input { flex: 1; min-width: 0; }
+.filter-panel { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin: 10px 0; background: var(--card); }
+.filter-panel > summary { cursor: pointer; font-weight: 700; }
+.filter-panel[open] > summary { margin-bottom: 8px; }
+.ff-group { display: flex; gap: 10px; align-items: flex-start; margin: 8px 0; flex-wrap: wrap; }
+.ff-label { font-size: .8125rem; color: var(--muted); min-width: 40px; padding-top: 7px; }
+.ff-group .chips { flex: 1; gap: 6px; }
+.ff-group .chip { padding: 5px 12px; }
+details.course-group > .grid { margin-top: 10px; }
+details.course-group > .course { margin-top: 10px; }
+.modal details.fold .chips { margin-top: 6px; }

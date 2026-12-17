@@ -1,13 +1,16 @@
 import { peBlock, peStatus, peKind } from '../logic/pe.js';
 // F04 選課助手、F05 不能上課的時段、F08 確定課程與模式切換
-import { S, normName, gradeRank, saveUser, offeringsOf, courseName, ratingsMap } from '../state.js';
+import { S, normName, gradeRank, openOf, saveUser, offeringsOf, courseName, ratingsMap } from '../state.js';
 import { esc, toast, timetable, empty } from '../ui.js';
 import { conflictsFor, equivalentCourseIds, equivalentHits, offeringOf, slotText, slotsText, toMin, TYPE_LABEL, DAY_LABEL } from '../logic/schedule.js';
 import { programsOf, sumCredits } from '../logic/credits.js';
 import { gradeRequiredIds, isGradeRequired, prefillRequiredPlan } from '../logic/requirements.js';
 import { core } from '../core.js';
+import { kindOf, gradeKeyOf, KINDS, GRADES, DAYS_OPT } from '../logic/catalog.js';
 
-const F = () => S.ui.selFilter || (S.ui.selFilter = { type: 'all', mine: false, q: '' });
+const NEW_F = () => ({ q: '', k: [], g: [], d: [], mine: false, noClash: false, hideDone: false });
+const F = () => (S.ui.selFilter && Array.isArray(S.ui.selFilter.k)) ? S.ui.selFilter : (S.ui.selFilter = { ...NEW_F(), q: S.ui.selFilter?.q || '' });
+const FLAGS = [['mine', '只看我的學程'], ['noClash', '只看不衝堂'], ['hideDone', '隱藏已修過']];
 
 export async function preload() {
   const p = S.user;
@@ -37,13 +40,18 @@ export function render() {
   const mine = new Set((p.programs || []).flatMap(id => S.catalog.programs.find(x => x.id === id)?.courses || []));
   const q = f.q.trim();
   const query = q.toLocaleLowerCase();
+  const active = !!q || f.k.length + f.g.length + f.d.length > 0 || f.mine || f.noClash || f.hideDone;
   const list = offerings.map(o => ({ o, c: S.courseMap[o.courseId] })).filter(({ o, c }) => c &&
     !(Number(p.grade) >= 2 && peKind(c) === 'pe1' && !q) &&
-    (f.type === 'all' ? (q || !/^PE/.test(c.code || '')) : f.type === 'pe' ? /^PE/.test(c.code || '') : c.type === f.type && !/^PE/.test(c.code || '')) && (!f.mine || mine.has(c.id)) &&
+    (f.k.length ? f.k.includes(kindOf(c)) : (q || kindOf(c) !== 'pe')) &&
+    (!f.g.length || f.g.includes(gradeKeyOf(c))) &&
+    (!f.d.length || o.slots.some(x => f.d.includes(String(x.day)))) &&
+    (!f.mine || mine.has(c.id)) && (!f.hideDone || !completed.includes(c.id)) &&
+    (!f.noClash || plan.includes(c.id) || !(cf => cf.courses.length || cf.blocked.length)(conflictsFor(c.id, plan, offerings, unavailable))) &&
     (!q || c.name.toLocaleLowerCase().includes(query) || String(c.code || c.id).toLocaleLowerCase().includes(query) || o.teacher.includes(q)))
     .map((x, i) => [x, i]).sort(([a, i], [b, j]) => Number(isGradeRequired(b.c, p.grade)) - Number(isGradeRequired(a.c, p.grade)) || gradeRank(a.c, p.grade) - gradeRank(b.c, p.grade) || i - j).map(([x]) => x);
 
-  const cards = list.map(({ o, c }) => {
+  const card = ({ o, c }) => {
     const inPlan = plan.includes(c.id);
     const done = completed.includes(c.id);
     const gradeRequired = isGradeRequired(c, p.grade);
@@ -76,7 +84,23 @@ export function render() {
       </div>
       ${done ? '<span class="tag green">已修過</span>' : `<button class="btn small ${inPlan ? 'secondary' : 'outline'}" data-action="toggle-plan" data-id="${c.id}">${inPlan ? '移出課表' : '加入課表'}</button>`}
     </div>`;
+  };
+  // 分組收合：本年級必修在最前面，其他依類別；有搜尋或篩選時全部展開
+  const top = list.filter(x => isGradeRequired(x.c, p.grade));
+  const groups = [['top', '本年級必修', top], ...KINDS.map(([k, l]) => [k, l, list.filter(x => kindOf(x.c) === k && !top.includes(x))])].filter(g => g[2].length);
+  const cards = groups.map(([k, l, items]) => {
+    const open = active || openOf('sel-' + k, k === 'top' || items.length <= 8);
+    return `<details class="fold course-group" data-gkey="sel-${k}" ${open ? 'open' : ''}><summary><b>${l}</b> <span class="small muted">${items.length} 門</span></summary>${items.map(card).join('')}</details>`;
   }).join('');
+  const fchip = (g, v, l) => { const on = g === 'flag' ? f[v] : f[g].includes(v); return `<button type="button" class="chip ${on ? 'on' : ''}" data-action="sel-f" data-g="${g}" data-v="${v}" aria-pressed="${on}">${l}</button>`; };
+  const nSel = f.k.length + f.g.length + f.d.length + FLAGS.filter(([v]) => f[v]).length;
+  const panel = `<details class="filter-panel" data-gkey="sel-panel" ${openOf('sel-panel', nSel > 0) ? 'open' : ''}><summary>篩選條件<span class="small muted">${nSel ? `（已選 ${nSel} 項）` : '（可複選）'}</span></summary>
+    <div class="ff-group"><span class="ff-label">類別</span><div class="chips">${KINDS.map(([v, l]) => fchip('k', v, l)).join('')}</div></div>
+    <div class="ff-group"><span class="ff-label">年級</span><div class="chips">${GRADES.map(([v, l]) => fchip('g', v, l)).join('')}</div></div>
+    <div class="ff-group"><span class="ff-label">星期</span><div class="chips">${DAYS_OPT.map(([v, l]) => fchip('d', v, l)).join('')}</div></div>
+    <div class="ff-group"><span class="ff-label">其他</span><div class="chips">${FLAGS.map(([v, l]) => fchip('flag', v, l)).join('')}</div></div>
+    ${nSel ? '<button type="button" class="btn ghost small" data-action="sel-reset">清除條件</button>' : ''}
+  </details>`;
 
   const confirmed = p.mode === 'semester';
   return `
@@ -85,12 +109,9 @@ export function render() {
     <form data-form="sel-search" class="search-big select-search" role="search"><input name="q" class="input" value="${esc(q)}" placeholder="搜尋課名、課號或老師" aria-label="搜尋課名、課號或老師"><button class="btn">搜尋</button></form>
     <div class="split select-layout">
       <div>
-        <div class="chips" style="margin-bottom:16px">
-          ${[['all', '全部'], ['required', '必修'], ['elective', '選修'], ['general', '通識'], ['pe', '體育']].map(([k, l]) => `<button class="chip ${f.type === k ? 'on' : ''}" data-action="sel-type" data-v="${k}" aria-pressed="${f.type === k}">${l}</button>`).join('')}
-          <button class="chip ${f.mine ? 'on' : ''}" data-action="sel-mine" aria-pressed="${f.mine}">只看我的學程</button>
-          ${q ? `<button class="chip on" data-action="sel-clear">搜尋：${esc(q)} ✕</button>` : ''}
-        </div>
-        ${f.type === 'pe' ? (st => `<div class="card small">🏸 體育規定：大一體育修上下兩學期（已修 ${st.pe1Done}/2），大四以前再修三門不同的興趣選課（已修 ${st.pe2Done}/3）。都修完後才能選 1 學分的體育選修（不算畢業學分）。</div>`)(peStatus(p, S.courseMap)) : ''}
+        ${panel}
+        ${q ? `<div class="chips" style="margin-bottom:12px"><button class="chip on" data-action="sel-clear">搜尋：${esc(q)} ✕</button></div>` : ''}
+        ${f.k.includes('pe') ? (st => `<div class="card small">🏸 體育規定：大一體育修上下兩學期（已修 ${st.pe1Done}/2），大四以前再修三門不同的興趣選課（已修 ${st.pe2Done}/3）。都修完後才能選 1 學分的體育選修（不算畢業學分）。</div>`)(peStatus(p, S.courseMap)) : ''}
         ${cards || `<div class="card">${empty('找不到符合的課程，換個篩選條件試試看', '<button class="btn secondary small" data-action="sel-reset">清除篩選</button>')}</div>`}
       </div>
       <div class="grid select-side">
@@ -193,10 +214,14 @@ export async function togglePlan(id, { silentAdd = false } = {}) {
 }
 
 export const actions = {
-  'sel-type'(el) { F().type = el.dataset.v; core.render(); },
-  'sel-mine'() { F().mine = !F().mine; core.render(); },
+  'sel-f'(el) {
+    const f = F(), { g, v } = el.dataset;
+    if (g === 'flag') f[v] = !f[v];
+    else f[g] = f[g].includes(v) ? f[g].filter(x => x !== v) : [...f[g], v];
+    core.render();
+  },
   'sel-clear'() { F().q = ''; core.render(); },
-  'sel-reset'() { S.ui.selFilter = null; core.render(); },
+  'sel-reset'() { S.ui.selFilter = { ...NEW_F(), q: F().q }; core.render(); },
   async 'toggle-plan'(el) { await togglePlan(el.dataset.id); core.render(); },
   async 'confirm-plan'() {
     const plan = S.user.plan || [];

@@ -42,6 +42,9 @@ export function gradeRank(c, grade) {
 export const byGrade = (list, grade, pick = x => x) =>
   list.map((x, i) => [x, i]).sort((a, b) => gradeRank(pick(a[0]), grade) - gradeRank(pick(b[0]), grade) || a[1] - b[1]).map(([x]) => x);
 
+// 群組收合狀態：使用者手動開關過就照他的，否則用預設值
+export const openOf = (key, dflt) => (S.ui.openG && key in S.ui.openG) ? S.ui.openG[key] : dflt;
+
 // 比對課名用：去掉空白、括號、符號，大小寫一致
 export const normName = t => String(t || '').toLowerCase().replace(/[\s　（）()［］\[\]・·\-－_]/g, '');
 

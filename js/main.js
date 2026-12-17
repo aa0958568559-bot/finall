@@ -1,7 +1,7 @@
 // 主程式：路由、版面外框、事件分派
 import { auth, db } from './services/index.js';
 import { S, loadUser, loadData, isAdmin } from './state.js';
-import { esc, toast, openModal, closeModal, modalHead, icon } from './ui.js';
+import { esc, toast, openModal, closeModal, modalHead, icon, applyFilter, applyAllFilters } from './ui.js';
 import { core } from './core.js';
 import * as gate from './views/gate.js';
 import * as home from './views/home.js';
@@ -45,7 +45,7 @@ async function render() {
     }
   }
   if (seq !== renderSeq) return;
-  if (!S.user.onboarded) { app.innerHTML = gate.onboard(); return; }
+  if (!S.user.onboarded) { app.innerHTML = gate.onboard(); applyAllFilters(); return; }
 
   let { path, params } = parseHash();
   if (!PAGES[path]) path = 'home';
@@ -64,6 +64,7 @@ async function render() {
   if (seq !== renderSeq) return;
   const y = window.scrollY;
   app.innerHTML = shell(path, content);
+  applyAllFilters();
   window.scrollTo(0, core.keepScroll ? y : 0);
   core.keepScroll = true;
 }
@@ -101,7 +102,7 @@ function shell(active, content) {
     <main class="main">
       <div class="topbar">
         <button type="button" class="nav-toggle" data-action="toggle-nav" aria-label="${navCollapsed() ? '展開左側選單' : '收合左側選單'}" title="${navCollapsed() ? '展開左側選單' : '收合左側選單'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-        <form class="search" data-form="search" role="search"><input name="q" placeholder="搜尋課程或考古題" aria-label="搜尋課程或考古題"></form>
+        <form class="search" data-form="search" role="search"><input name="q" placeholder="搜尋課程或考古題" aria-label="搜尋課程或考古題"><button class="search-go" aria-label="搜尋">搜尋</button></form>
         ${pill}
         <div class="user-menu">
           <button type="button" class="me-chip" data-action="user-menu" aria-haspopup="menu" aria-expanded="false" title="帳號選單"><span class="avatar">${esc((u.name || '同').slice(0, 1))}</span><span class="hide-sm">${esc(u.name)}</span><span class="caret" aria-hidden="true">▾</span></button>
@@ -140,13 +141,20 @@ const actions = Object.assign({}, gate.actions, home.actions, select.actions, co
   'user-menu'(el) { toggleUserMenu(el.closest('.user-menu')); },
   'close-modal': closeModal,
   backdrop(el, e) { if (e.target === el) closeModal(); },
-  retry: () => render()
+  retry: () => render(),
+  'filter-go'(el) { const b = el.closest('[data-fscope]'); if (b) applyFilter(b); },
+  'filter-clear'(el) {
+    const b = el.closest('[data-fscope]'); if (!b) return;
+    b.querySelectorAll('[data-ff]').forEach(i => { i.checked = false; i.closest('.chip')?.classList.remove('on'); });
+    const q = b.querySelector('[data-filter]'); if (q) q.value = '';
+    applyFilter(b);
+  }
 });
 const forms = Object.assign({}, gate.forms, select.forms, course.forms, aiView.forms, timetable.forms, exams.forms, me.forms, admin.forms, {
   search(fd) {
     const q = fd.get('q').trim();
     if (parseHash().path === 'exams') { exams.search(q); core.go('exams'); return; }
-    S.ui.selFilter = { ...(S.ui.selFilter || { type: 'all', mine: false }), q };
+    S.ui.selFilter = { ...(S.ui.selFilter || {}), q };
     core.go('select');
   },
   async report(fd) {
@@ -188,29 +196,23 @@ document.addEventListener('submit', async e => {
   finally { if (btn && document.contains(btn)) btn.disabled = false; }
 });
 
-// 清單即時搜尋：<input data-filter> 會篩選同一張卡片裡的 [data-filter-item]
-document.addEventListener('input', e => {
-  const box = e.target.closest('[data-filter]');
-  if (!box) return;
-  const scope = box.closest('.card, .onboard-card') || document;
-  const q = box.value.toLowerCase().replace(/\s/g, '');
-  let shown = 0;
-  scope.querySelectorAll('[data-filter-item]').forEach(el => {
-    const hit = !q || el.dataset.filterItem.toLowerCase().replace(/\s/g, '').includes(q);
-    el.hidden = !hit; if (hit) shown++;
-  });
-  scope.querySelectorAll('.completed-group').forEach(g => {
-    const hit = !!g.querySelector('[data-filter-item]:not([hidden])');
-    g.hidden = !!q && !hit;
-    // 收合的分類：搜尋時自動展開有結果的，清空搜尋後收回
-    if (g.tagName === 'DETAILS') {
-      if (q && hit && !g.open) { g.open = true; g.dataset.autoOpen = '1'; }
-      if (!q && g.dataset.autoOpen) { g.open = false; delete g.dataset.autoOpen; }
-    }
-  });
-  if (q) scope.querySelectorAll('details.completed-archive').forEach(d => { if (d.querySelector('[data-filter-item]:not([hidden])')) d.open = true; });
-  const empty = scope.querySelector('[data-filter-empty]');
-  if (empty) empty.hidden = !q || shown > 0;
+// 記住使用者自己打開／收起的群組（data-gkey），重畫畫面後維持原狀
+document.addEventListener('click', e => {
+  const sum = e.target.closest('summary'); const d = sum?.parentElement;
+  if (d?.dataset?.gkey) (S.ui.openG || (S.ui.openG = {}))[d.dataset.gkey] = !d.open;
+}, true);
+
+// 清單搜尋＋多選篩選（ui.js 的 filterBar）：打字即時篩選，也可以按「搜尋」或 Enter
+const fbar = el => el.closest('[data-fscope]');
+document.addEventListener('input', e => { const b = fbar(e.target); if (b && e.target.matches('[data-filter]')) applyFilter(b); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || !e.target.matches('[data-filter]')) return;
+  e.preventDefault(); const b = fbar(e.target); if (b) applyFilter(b);
+});
+document.addEventListener('change', e => {
+  if (!e.target.matches('[data-ff]')) return;
+  e.target.closest('.chip')?.classList.toggle('on', e.target.checked);
+  const b = fbar(e.target); if (b) applyFilter(b);
 });
 
 document.addEventListener('change', async e => {

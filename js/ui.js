@@ -18,6 +18,7 @@ export function openModal(html, wide = false) {
   back.dataset.action = 'backdrop';
   back.innerHTML = `<div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true">${html}</div>`;
   document.body.appendChild(back);
+  back.querySelectorAll('[data-fscope]').forEach(applyFilter);
   const f = back.querySelector('input, select, textarea, button');
   if (f) f.focus({ preventScroll: true });
 }
@@ -79,3 +80,56 @@ export function download(name, text, type) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+// ---------- 清單搜尋＋多選篩選（不用重畫整頁，直接在畫面上隱藏不符合的項目） ----------
+// 項目要有 data-filter-item="可搜尋的文字"，以及 data-f="k:req g:2 ..."（篩選用的標籤）。
+// 同一組條件裡勾多個＝符合任一個；不同組之間＝都要符合。搜尋可以直接打字，也可以按「搜尋」或 Enter。
+const FS = {};
+export function filterBar(key, groups = [], placeholder = '搜尋課名或課號') {
+  const st = FS[key] || (FS[key] = { q: '', on: {} });
+  const n = Object.values(st.on).reduce((a, v) => a + v.length, 0);
+  return `<div class="filter-bar" data-fscope="${esc(key)}">
+    <div class="search-inline" role="search"><input class="input" type="search" data-filter value="${esc(st.q)}" placeholder="🔍 ${esc(placeholder)}" aria-label="${esc(placeholder)}"><button type="button" class="btn" data-action="filter-go">搜尋</button></div>
+    ${groups.length ? `<details class="filter-panel" ${n ? 'open' : ''}><summary>篩選條件<span class="small muted" data-fcount>${n ? `（已選 ${n} 項）` : '（可複選）'}</span></summary>
+      ${groups.map(([g, label, opts]) => `<div class="ff-group"><span class="ff-label">${esc(label)}</span><div class="chips">${opts.map(([v, l]) => {
+        const on = (st.on[g] || []).includes(v);
+        return `<label class="chip ${on ? 'on' : ''}"><input type="checkbox" class="sr-only" data-ff="${esc(g)}" value="${esc(v)}" ${on ? 'checked' : ''}>${esc(l)}</label>`;
+      }).join('')}</div></div>`).join('')}
+      <button type="button" class="btn ghost small" data-action="filter-clear">清除條件</button>
+    </details>` : ''}
+    <p class="small muted" data-filter-empty hidden>找不到符合的項目，換個關鍵字或條件試試看。</p>
+  </div>`;
+}
+const rootOf = bar => bar.closest('[data-froot]') || bar.closest('.card, .onboard-card, .modal') || document;
+export function applyFilter(bar) {
+  const key = bar.dataset.fscope;
+  const q = (bar.querySelector('[data-filter]')?.value || '').trim();
+  const on = {};
+  bar.querySelectorAll('[data-ff]:checked').forEach(i => (on[i.dataset.ff] = on[i.dataset.ff] || []).push(i.value));
+  FS[key] = { q, on };
+  const norm = q.toLowerCase().replace(/\s/g, '');
+  const active = !!norm || Object.keys(on).length > 0;
+  const root = rootOf(bar);
+  let shown = 0;
+  root.querySelectorAll('[data-filter-item]').forEach(el => {
+    const tags = (el.dataset.f || '').split(' ');
+    const hit = (!norm || el.dataset.filterItem.toLowerCase().replace(/\s/g, '').includes(norm)) &&
+      Object.entries(on).every(([g, vs]) => vs.some(v => tags.includes(`${g}:${v}`)));
+    el.hidden = !hit; if (hit) shown++;
+  });
+  root.querySelectorAll('.completed-group, .fgroup').forEach(g => {
+    const n = g.querySelectorAll('[data-filter-item]:not([hidden])').length;
+    g.hidden = active && !n;
+    const cnt = g.querySelector('[data-gcount]');
+    if (cnt) cnt.textContent = active ? `${n} 門符合` : cnt.dataset.gcount;
+    if (g.tagName === 'DETAILS') {
+      if (active && n && !g.open) { g.open = true; g.dataset.autoOpen = '1'; }
+      if (!active && g.dataset.autoOpen) { g.open = false; delete g.dataset.autoOpen; }
+    }
+  });
+  if (active) root.querySelectorAll('details.completed-archive').forEach(d => { if (d.querySelector('[data-filter-item]:not([hidden])')) d.open = true; });
+  const n = Object.values(on).reduce((a, v) => a + v.length, 0);
+  const c = bar.querySelector('[data-fcount]'); if (c) c.textContent = n ? `（已選 ${n} 項）` : '（可複選）';
+  const empty = bar.querySelector('[data-filter-empty]'); if (empty) empty.hidden = !active || shown > 0;
+}
+export const applyAllFilters = () => document.querySelectorAll('[data-fscope]').forEach(applyFilter);

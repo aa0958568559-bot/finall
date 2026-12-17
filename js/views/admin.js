@@ -2,7 +2,8 @@ import { applyGeRule } from '../services/data/official.js';
 // F02 註冊核可、F17 管理後台（內容審核、官方資料、問題回報、使用者與管理員傳承）
 import { db } from '../services/index.js';
 import { S, refresh, loadUser, courseName, nowSemester, selectSemester } from '../state.js';
-import { esc, toast, openModal, closeModal, modalHead, empty } from '../ui.js';
+import { esc, toast, openModal, closeModal, modalHead, empty, filterBar } from '../ui.js';
+import { kindOf, fTags, KINDS, KIND_LABEL, GRADES, DAYS_OPT } from '../logic/catalog.js';
 import { equivalentCourseIds, TYPE_LABEL, EXAM_TYPES, slotsText, semYear } from '../logic/schedule.js';
 import { shareText, ROLE_LABEL, REPORT_STATUS } from '../logic/share.js';
 import { core } from '../core.js';
@@ -79,15 +80,33 @@ function data() {
   const offs = S.catalog.offerings.filter(o => o.semester === a.sem);
   return `<div class="grid">
     <div class="card"><div class="card-head"><h2>課程</h2><button class="btn secondary small" data-action="ad-course-edit" data-id="">新增課程</button></div>
-      <ul class="list">${S.catalog.courses.map(c => { const equivalents = equivalentCourseIds(c, S.courseMap); return `<li class="list-item"><div class="grow"><b>${esc(c.name)}</b><div class="small muted">${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}・${TYPE_LABEL[c.type]}・建議 ${esc(c.grade)}${equivalents.length ? '・可抵用 ' + equivalents.map(courseName).join('、') : ''}</div></div><button class="btn ghost small" data-action="ad-course-edit" data-id="${c.id}">編輯</button></li>`; }).join('')}</ul></div>
+      ${filterBar('ad-courses', [['k', '類別', KINDS], ['g', '年級', GRADES]], '搜尋課名或課號')}
+      ${byKind(S.catalog.courses, c => c, (c) => { const equivalents = equivalentCourseIds(c, S.courseMap); return `<li class="list-item" data-filter-item="${esc(c.name + ' ' + (c.code || '') + ' ' + c.id)}" data-f="${fTags(c)}"><div class="grow"><b>${esc(c.name)}</b><div class="small muted">${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}・${TYPE_LABEL[c.type]}・建議 ${esc(c.grade)}${equivalents.length ? '・可抵用 ' + equivalents.map(courseName).join('、') : ''}</div></div><button class="btn ghost small" data-action="ad-course-edit" data-id="${c.id}">編輯</button></li>`; })}</div>
     <div class="card"><div class="card-head"><h2>各學期開課</h2><select class="input small-input" data-ad-sem aria-label="選擇學期">${sems.map(s => `<option ${s === a.sem ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
-      <ul class="list">${offs.map(o => `<li class="list-item"><div class="grow"><b>${esc(courseName(o.courseId))}</b><div class="small muted">${esc(o.teacher)}・${slotsText(o.slots)}${o.room ? '・' + esc(o.room) : ''}</div></div><button class="btn ghost small" data-action="ad-off-edit" data-id="${o.id}">編輯</button><button class="btn ghost small" data-action="ad-off-del" data-id="${o.id}">刪除</button></li>`).join('') || '<li class="empty">這學期還沒有開課資料</li>'}</ul>
+      ${filterBar('ad-offs', [['k', '類別', KINDS], ['d', '星期', DAYS_OPT]], '搜尋課名、課號或老師')}
+      ${offs.length ? byKind(offs, o => S.courseMap[o.courseId], o => `<li class="list-item" data-filter-item="${esc(courseName(o.courseId) + ' ' + (S.courseMap[o.courseId]?.code || '') + ' ' + o.teacher)}" data-f="${fTags(S.courseMap[o.courseId], o.slots.map(x => 'd:' + x.day))}"><div class="grow"><b>${esc(courseName(o.courseId))}</b><div class="small muted">${esc(o.teacher)}・${slotsText(o.slots)}${o.room ? '・' + esc(o.room) : ''}</div></div><button class="btn ghost small" data-action="ad-off-edit" data-id="${o.id}">編輯</button><button class="btn ghost small" data-action="ad-off-del" data-id="${o.id}">刪除</button></li>`) : '<p class="empty">這學期還沒有開課資料</p>'}
       <button class="btn secondary small" style="margin-top:12px" data-action="ad-off-edit" data-id="">新增 ${a.sem} 開課</button></div>
     <div class="card"><h2>學程與領域專長</h2><ul class="list">${S.catalog.programs.map(p => `<li class="list-item"><div class="grow"><b>${esc(p.name)}</b><div class="small muted">${p.kind}・需 ${p.need} 學分・${p.courses.map(courseName).join('、')}</div></div><button class="btn ghost small" data-action="ad-prog-edit" data-id="${p.id}">編輯</button></li>`).join('')}</ul></div>
     <div class="card"><div class="card-head"><h2>畢業門檻（依入學年度分版本）</h2><button class="btn secondary small" data-action="ad-grad-edit" data-y="">新增版本</button></div>
       <ul class="list">${Object.entries(S.catalog.graduation).sort((x, y) => y[0] - x[0]).map(([y, r]) => `<li class="list-item"><div class="grow"><b>${y} 學年度起入學</b><div class="small muted">總學分 ${r.total}・系必修 ${r.groups.required}・系選修 ${r.groups.elective}・通識 ${r.groups.general}</div></div><button class="btn ghost small" data-action="ad-grad-edit" data-y="${y}">編輯</button></li>`).join('')}</ul>
       <p class="small muted">系所修改規定時請新增新年度版本，不要覆蓋舊版本。</p></div>
   </div>`;
+}
+
+// 依類別分成可收合的群組（預設收起；搜尋或篩選時自動展開有結果的群組）
+function byKind(items, courseOf, row) {
+  return KINDS.map(([k, label]) => {
+    const list = items.filter(x => kindOf(courseOf(x)) === k);
+    return list.length ? `<details class="fold fgroup"><summary><b>${label}</b> <span class="small muted" data-gcount="${list.length} 門">${list.length} 門</span></summary><ul class="list">${list.map(row).join('')}</ul></details>` : '';
+  }).join('');
+}
+// 勾選很多課程用：已勾的放最上面，其他依類別收合，可搜尋、可篩選
+function chipPicker(key, name, courses, selected) {
+  const chip = c => `<label class="chip" data-filter-item="${esc(c.name + ' ' + (c.code || '') + ' ' + c.id)}" data-f="${fTags(c)}"><input type="checkbox" name="${name}" value="${c.id}" ${selected.includes(c.id) ? 'checked' : ''}> ${esc(c.name)}</label>`;
+  const on = courses.filter(c => selected.includes(c.id));
+  return `<div data-froot>${filterBar(key, [['k', '類別', KINDS], ['g', '年級', GRADES]], '搜尋課名或課號')}
+    <details class="fold fgroup" open><summary><b>已勾選</b> <span class="small muted" data-gcount="${on.length} 門">${on.length} 門</span></summary><div class="chips">${on.map(chip).join('') || '<span class="small muted">還沒有勾選</span>'}</div></details>
+    ${KINDS.map(([k, label]) => { const list = courses.filter(c => kindOf(c) === k && !selected.includes(c.id)); return list.length ? `<details class="fold fgroup"><summary><b>${label}</b> <span class="small muted" data-gcount="${list.length} 門">${list.length} 門</span></summary><div class="chips">${list.map(chip).join('')}</div></details>` : ''; }).join('')}</div>`;
 }
 
 function reports() {
@@ -127,7 +146,7 @@ function courseEdit(id) {
       <div class="row"><div class="field"><label>課程代碼（英文）</label><input name="id" class="input" value="${esc(c.id)}" ${id ? 'readonly' : 'required pattern="[a-z0-9-]+"'}></div><div class="field"><label>課名</label><input name="name" class="input" value="${esc(c.name)}" required></div></div>
       <div class="row"><div class="field"><label>學分</label><input name="credits" type="number" min="0" max="6" class="input" value="${c.credits}"></div><div class="field"><label>類別</label><select name="type" class="input">${Object.entries(TYPE_LABEL).map(([k, l]) => `<option value="${k}" ${c.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div><div class="field"><label>建議年級</label><input name="grade" class="input" value="${esc(c.grade)}"></div></div>
       <div class="field"><label>先備能力</label><input name="prereq" class="input" value="${esc(c.prereq)}"></div>
-      <div class="field"><label>可互相抵用的課程</label><div class="chips">${S.catalog.courses.filter(x => x.id !== c.id).map(x => `<label class="chip"><input type="checkbox" name="equivalents" value="${x.id}" ${c.equivalents.includes(x.id) ? 'checked' : ''}> ${esc(x.name)}</label>`).join('')}</div></div>
+      <div class="field"><label>可互相抵用的課程</label>${chipPicker('ad-eq', 'equivalents', S.catalog.courses.filter(x => x.id !== c.id), c.equivalents)}</div>
       <button class="btn block">儲存</button>
     </form>`, true);
 }
@@ -150,7 +169,7 @@ function programEdit(id) {
   openModal(`${modalHead(`編輯 ${p.name}`)}
     <form data-form="ad-program" data-id="${p.id}">
       <div class="row"><div class="field"><label>名稱</label><input name="name" class="input" value="${esc(p.name)}" required></div><div class="field"><label>需要學分</label><input name="need" type="number" min="1" class="input" value="${p.need}"></div></div>
-      <div class="field"><label>可採計課程</label><div class="chips">${S.catalog.courses.map(c => `<label class="chip"><input type="checkbox" name="courses" value="${c.id}" ${p.courses.includes(c.id) ? 'checked' : ''}> ${esc(c.name)}</label>`).join('')}</div></div>
+      <div class="field"><label>可採計課程</label>${chipPicker('ad-prog', 'courses', S.catalog.courses, p.courses)}</div>
       <button class="btn block">儲存</button>
     </form>`, true);
 }
