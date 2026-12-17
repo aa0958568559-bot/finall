@@ -2,7 +2,7 @@
 // 免費做法：Google Apps Script 網頁應用程式（docs/通知/notify.gs），用管理員自己的 Gmail 寄信，每天上限約 100 封。
 // 部署後把網址貼到 NOTIFY_URL；空字串表示還沒設定，就不寄。模擬版（?mock）不寄。
 import { MOCK } from './index.js';
-export const NOTIFY_URL = '';
+export const NOTIFY_URL = 'https://script.google.com/macros/s/AKfycbwqG04_B4x2XsUUFi-ypanVB6Xmia5eqXEOW6mfJDBoJy7u85M5RdmjavE0zGxDXfjlwA/exec';
 
 export function notifyAdmin(kind, data = {}) {
   if (MOCK || !NOTIFY_URL) return;

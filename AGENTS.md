@@ -97,6 +97,12 @@
 - 封面或檔名有學長姐姓名、學號的報告與作業**不上傳**。
 - 老師講義、學長姐筆記、考卷照片可以上傳。
 
+## 管理員 Gmail 通知
+
+- 有人申請帳號、回報問題、上傳考古題或重點、寫課程評價時，網站呼叫 `js/services/notify.js` 的 `notifyAdmin()`，POST 到 Google Apps Script 網頁應用程式，用管理員的 Gmail 寄信（每小時上限 30 封）。
+- 腳本原始碼在 `docs/通知/notify.gs`，部署在 aa0958568559@gmail.com 的 Apps Script 專案「中央地科順起來 管理員通知」。網址寫在 `NOTIFY_URL`。
+- 管理員交接：新管理員依 `notify.gs` 開頭的步驟自己部署一份，把新網址換到 `NOTIFY_URL`；或在原專案的 `EXTRA_EMAILS` 加上新管理員 Gmail 再部署新版本。
+
 ## 六、目前問題與下一步
 
 1. **等使用者操作**：
