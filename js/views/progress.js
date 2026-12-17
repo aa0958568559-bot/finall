@@ -1,7 +1,8 @@
 // F11 學分進度
 import { S, courseName } from '../state.js';
 import { esc, progressBar, empty } from '../ui.js';
-import { graduationProgress, programProgress, extraRules } from '../logic/credits.js';
+import { graduationProgress, programProgress, extraRules, graduationRule } from '../logic/credits.js';
+import { equivalentCourseIds } from '../logic/schedule.js';
 import { CORE_GROUP_LABEL } from '../services/data/official.js';
 
 const NAMES = { required: '必修（院訂・系訂・核心必選）', elective: '選修', general: '共同必修與通識' };
@@ -19,6 +20,7 @@ export function render() {
       <div class="legend"><span><i class="lg-done"></i>已修 ${g.total.done}</span><span><i class="lg-doing"></i>修課中 ${g.total.doing}</span><span>還差 ${left}</span></div>
       <div class="grid grid-3" style="margin-top:16px">${g.groups.map(x => `<div><div class="row between"><span class="small">${NAMES[x.type]}</span><span class="small muted">${x.done + x.doing} / ${x.need}</span></div>${progressBar(x.done, x.doing, x.need)}</div>`).join('')}</div>
     </div>
+    ${requiredTable()}
     ${extraCard()}
     ${progs.length ? `<div class="grid grid-3">${progs.map(pr => {
       const pp = programProgress(pr, p, S.courseMap);
@@ -66,3 +68,30 @@ function extraCard() {
 
 export const actions = {};
 export { courseName };
+
+// 我的必修課表：依年級、上下學期列出本系必修與共同必修，標出已修、修課中、本學期已排、未修
+function requiredTable() {
+  const p = S.user;
+  const rule = graduationRule(S.catalog.graduation, p.entryYear) || {};
+  // 地震學／地球物理學I、地球物理學／地球物理學II 這類擇一的必修，依入學年度的規定只列一門
+  const pick = new Set([rule.seismo, rule.geophys].filter(Boolean));
+  const req = S.catalog.courses.filter(c => !c.custom && (c.type === 'required' || c.category === '共同必修'))
+    .filter(c => !pick.size || !equivalentCourseIds(c, S.courseMap).some(id => pick.has(id)) || pick.has(c.id));
+  const completed = new Set(p.completed || []);
+  const plan = new Set(p.plan || []);
+  const has = (set, c) => set.has(c.id) || equivalentCourseIds(c, S.courseMap).some(id => set.has(id));
+  const state = c => has(completed, c) ? ['已修', 'green'] : has(plan, c) ? [p.mode === 'semester' ? '修課中' : '本學期已排', 'orange'] : ['未修', ''];
+  const grades = ['大一', '大二', '大三', '大四'];
+  const done = req.filter(c => has(completed, c));
+  const col = (g, term) => {
+    const list = req.filter(c => c.grade === g && (c.terms || []).includes(term));
+    return list.length ? `<ul class="plain small req-list">${list.map(c => { const [t, cls] = state(c);
+      return `<li class="${cls === 'green' ? 'is-done' : ''}"><span>${esc(c.name)}<span class="muted">・${c.credits} 學分</span></span><span class="tag ${cls}">${t}</span></li>`; }).join('')}</ul>` : '<p class="small muted">—</p>';
+  };
+  return `<details class="card" style="margin-bottom:20px" open>
+    <summary class="row between"><h2 style="margin:0">📋 我的必修課表</h2><span class="small muted">已修 ${done.length} / ${req.length} 門・${done.reduce((s, c) => s + c.credits, 0)} / ${req.reduce((s, c) => s + c.credits, 0)} 學分</span></summary>
+    <p class="small muted" style="margin-top:8px">依 ${esc(p.entryYear)} 學年度入學規定；國文、外文、微積分、普物等共同必修也列在內。已修的課到「我的」勾選。</p>
+    <div class="req-grid">${grades.map(g => `<div class="req-col"><h3>${g}</h3><div class="small muted req-term">上學期</div>${col(g, 1)}<div class="small muted req-term">下學期</div>${col(g, 2)}</div>`).join('')}</div>
+  </details>`;
+}
+

@@ -59,14 +59,14 @@ export function render() {
     const r = ratings[c.id];
     return `<div class="course ${inPlan ? 'in-plan' : ''} ${done ? 'done' : ''}">
       <div class="grow">
-        <div class="row between"><h3><button class="linklike" data-action="detail" data-id="${c.id}">${esc(c.name)}</button></h3>${r ? `<span class="rating">★ ${r.overall}</span>` : '<span class="small muted">評價未滿 3 筆</span>'}</div>
+        <div class="row between"><h3>${c.custom ? esc(c.name) : `<button class="linklike" data-action="detail" data-id="${c.id}">${esc(c.name)}</button>`}</h3>${c.custom ? '<span class="tag">自訂課程</span>' : r ? `<span class="rating">★ ${r.overall}</span>` : '<span class="small muted">評價未滿 3 筆</span>'}</div>
         <div class="meta">${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}・${TYPE_LABEL[c.type]}・${esc(o.teacher)}・${slotsText(o.slots)}</div>
         <div class="tags">
           ${gradeRequired ? '<span class="tag required-tag">本年級必修</span>' : ''}
           ${progs.length ? `<span class="tag green">可同時滿足 ${progs.length} 個學程</span>` : ''}
           ${myProgs.map((pr, i) => `<span class="tag p${i % 3}">${esc(pr.name)}</span>`).join('')}
           ${eq ? `<span class="tag">與 ${esc(eq)} 可互相抵用</span>` : ''}
-          <span class="tag">建議 ${esc(c.grade)}</span>
+          ${c.custom ? `<button class="btn ghost small" data-action="del-custom" data-id="${c.id}">刪除這門自訂課程</button>` : `<span class="tag">建議 ${esc(c.grade)}</span>`}
         </div>
         ${warns.map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}
       </div>
@@ -97,10 +97,39 @@ export function render() {
             ? `<p class="small ok">已確定 ${esc(p.semester)} 學期課程。加退選時可以回到選課模式調整。</p><button class="btn secondary block" data-action="back-to-select">回到選課模式（加退選）</button>`
             : `<div class="row"><button class="btn grow" data-action="confirm-plan">確定本學期課程</button><a class="btn outline grow" href="#/ai">請 AI 幫我排</a></div>`}
         </div>
+        ${customCourseCard()}
         ${unavailableCard()}
       </div>
     </div>`;
 }
+
+// 自訂課程：選課系統有、網站清單找不到的課，可以自己新增（重複的課會被擋下）
+function customCourseCard() {
+  return `<details class="card custom-course">
+    <summary><b>＋ 找不到的課？自己新增</b><span class="small muted">　例如外系課、新開的課</span></summary>
+    <p class="small muted">先用上方搜尋找找看；網站已經有的課、或你已經新增過的課，會被擋下來。</p>
+    <form data-form="custom-course">
+      <div class="field"><label for="cc-name">課名</label><input id="cc-name" name="name" class="input" required maxlength="40" placeholder="例如：資料庫管理"></div>
+      <div class="row">
+        <div class="field"><label for="cc-credits">學分</label><input id="cc-credits" name="credits" type="number" min="0" max="9" value="3" class="input" required></div>
+        <div class="field"><label for="cc-type">類別</label><select id="cc-type" name="type" class="input"><option value="elective">選修</option><option value="required">必修</option><option value="general">通識</option></select></div>
+      </div>
+      <div class="row">
+        <div class="field"><label for="cc-day">星期</label><select id="cc-day" name="day" class="input">${[1, 2, 3, 4, 5, 6, 7].map(d => `<option value="${d}">${DAY_LABEL[d]}</option>`).join('')}</select></div>
+        <div class="field"><label for="cc-start">開始</label><input id="cc-start" name="start" type="time" class="input" value="13:00" required></div>
+        <div class="field"><label for="cc-end">結束</label><input id="cc-end" name="end" type="time" class="input" value="14:50" required></div>
+      </div>
+      <div class="row">
+        <div class="field"><label for="cc-teacher">老師（選填）</label><input id="cc-teacher" name="teacher" class="input" maxlength="20"></div>
+        <div class="field"><label for="cc-room">教室（選填）</label><input id="cc-room" name="room" class="input" maxlength="20"></div>
+      </div>
+      <button class="btn secondary block" style="margin-top:10px">新增並加入課表</button>
+    </form>
+  </details>`;
+}
+
+// 比對課名用：去掉空白、括號與大小寫差異
+const norm = t => String(t || '').toLowerCase().replace(/[\s　（）()［］\[\]・·\-－_]/g, '').replace(/[ⅠI]$/u, '1').replace(/[ⅡII]{1,2}$/u, '2');
 
 export function unavailableCard() {
   const unavailable = S.user.unavailable || [];
@@ -175,6 +204,15 @@ export const actions = {
     toast('已回到選課模式，改完記得再按一次確定');
     core.go('select');
   },
+  async 'del-custom'(el) {
+    const id = el.dataset.id;
+    const c = S.courseMap[id];
+    if (!confirm(`刪除自訂課程「${c?.name || ''}」？會一併從課表移除。`)) return;
+    await saveUser({ customCourses: (S.user.customCourses || []).filter(x => x.id !== id),
+      plan: (S.user.plan || []).filter(x => x !== id), completed: (S.user.completed || []).filter(x => x !== id) });
+    toast('已刪除自訂課程');
+    core.render();
+  },
   async 'del-unavail'(el) {
     const list = [...(S.user.unavailable || [])];
     list.splice(Number(el.dataset.i), 1);
@@ -185,6 +223,33 @@ export const actions = {
 
 export const forms = {
   'sel-search'(fd) { F().q = fd.get('q').trim(); core.render(); },
+  async 'custom-course'(fd) {
+    const p = S.user;
+    const name = fd.get('name').trim();
+    const start = fd.get('start'), end = fd.get('end');
+    if (!name) { toast('請填課名'); return; }
+    if (toMin(end) <= toMin(start)) { toast('結束時間要晚於開始時間'); return; }
+    // 擋重複：網站已有的課、或自己已新增過的課
+    const same = S.catalog.courses.find(c => norm(c.name) === norm(name));
+    if (same) {
+      const offered = offeringOf(offeringsOf(p.semester), same.id);
+      toast(same.custom ? `你已經新增過「${same.name}」了`
+        : offered ? `網站已經有「${same.name}」，請用上方搜尋直接加入` : `網站已經有「${same.name}」（${p.semester} 沒開課），不用另外新增`);
+      if (offered && !same.custom) { F().q = same.name; core.render(); }
+      return;
+    }
+    const slot = { day: Number(fd.get('day')), start, end };
+    const id = `my-${Date.now().toString(36)}`;
+    const offerings = [...offeringsOf(p.semester), { courseId: id, semester: p.semester, slots: [slot] }];
+    const cf = conflictsFor(id, p.plan || [], offerings, p.unavailable || []);
+    if (cf.courses.length) { toast(`與 ${cf.courses.map(courseName).join('、')} 衝堂，無法新增`); return; }
+    if (cf.blocked.length) { toast(`撞到「${cf.blocked[0].label}」，無法新增`); return; }
+    const cc = { id, name, credits: Number(fd.get('credits')) || 0, type: fd.get('type'), semester: p.semester, slots: [slot],
+      teacher: fd.get('teacher').trim(), room: fd.get('room').trim() };
+    await saveUser({ customCourses: [...(p.customCourses || []), cc], plan: [...(p.plan || []), id] });
+    toast(`已新增「${name}」並加入課表`);
+    core.render();
+  },
   async unavail(fd) {
     const start = fd.get('start'), end = fd.get('end');
     if (toMin(end) <= toMin(start)) { toast('結束時間要晚於開始時間'); return; }
