@@ -25,7 +25,7 @@ export function render() {
   const item = (c, on) => `<label class="row small check" data-filter-item="${esc([c.name, c.code].join(' '))}"><input type="checkbox" name="completed" value="${c.id}" ${on ? 'checked' : ''}> ${courseLabel(c)}${c.custom ? ` <button type="button" class="btn ghost" style="padding:2px 8px;font-size:12px" data-action="del-custom" data-id="${c.id}">刪除</button>` : ''}</label>`;
   const uncheckedCourses = courseGroups.map(([, label, matches]) => {
     const courses = S.catalog.courses.filter(c => matches(c) && !completed.has(c.id));
-    return `<section class="completed-group"><h3>${label} <span class="small muted">${courses.length} 門可勾選</span></h3>${courses.length ? `<div class="two-col">${courses.map(c => item(c, false)).join('')}</div>` : '<p class="small muted">目前沒有可勾選的課程。</p>'}</section>`;
+    return `<details class="completed-group fold"><summary><b>${label}</b> <span class="small muted">${courses.length} 門可勾選</span></summary>${courses.length ? `<div class="two-col">${courses.map(c => item(c, false)).join('')}</div>` : '<p class="small muted">目前沒有可勾選的課程。</p>'}</details>`;
   }).join('');
   const checkedCourses = courseGroups.map(([, label, matches]) => {
     const courses = S.catalog.courses.filter(c => matches(c) && completed.has(c.id));
@@ -48,7 +48,7 @@ export function render() {
       <div class="card">
         <div class="card-head"><h2>已修課程</h2><span class="small muted">分必修、選修、通識整理</span></div>
         <form data-form="completed">
-          <p class="small muted">勾選這學期以前修完的課；已確認的課會收在下方，需要更正時再展開修改。</p>
+          <p class="small muted">勾選這學期以前修完的課。課程依必修、選修、通識收合，點標題展開；也可以直接搜尋。已勾選的課收在最下方。</p>
           <input class="input" type="search" data-filter placeholder="🔍 搜尋課名或課號，例如：岩石學、GP2065" style="margin:6px 0 4px;width:100%">
           <p class="small muted" data-filter-empty hidden>找不到符合的課，可以用下方「＋ 找不到的課？自己新增」。</p>
           ${uncheckedCourses}

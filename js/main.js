@@ -199,7 +199,15 @@ document.addEventListener('input', e => {
     const hit = !q || el.dataset.filterItem.toLowerCase().replace(/\s/g, '').includes(q);
     el.hidden = !hit; if (hit) shown++;
   });
-  scope.querySelectorAll('.completed-group').forEach(g => { g.hidden = !!q && !g.querySelector('[data-filter-item]:not([hidden])'); });
+  scope.querySelectorAll('.completed-group').forEach(g => {
+    const hit = !!g.querySelector('[data-filter-item]:not([hidden])');
+    g.hidden = !!q && !hit;
+    // 收合的分類：搜尋時自動展開有結果的，清空搜尋後收回
+    if (g.tagName === 'DETAILS') {
+      if (q && hit && !g.open) { g.open = true; g.dataset.autoOpen = '1'; }
+      if (!q && g.dataset.autoOpen) { g.open = false; delete g.dataset.autoOpen; }
+    }
+  });
   if (q) scope.querySelectorAll('details.completed-archive').forEach(d => { if (d.querySelector('[data-filter-item]:not([hidden])')) d.open = true; });
   const empty = scope.querySelector('[data-filter-empty]');
   if (empty) empty.hidden = !q || shown > 0;

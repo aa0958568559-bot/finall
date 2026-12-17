@@ -428,3 +428,11 @@ details.custom-course[open] summary { margin-bottom: 10px; }
 
 /* 搜尋過濾時隱藏 */
 [hidden] { display: none !important; }
+
+/* 已修課程分類收合 */
+details.fold { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin: 10px 0; }
+details.fold > summary { cursor: pointer; list-style: none; }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::before { content: '▶'; display: inline-block; margin-right: 8px; font-size: 11px; transition: transform .15s; }
+details.fold[open] > summary::before { transform: rotate(90deg); }
+details.fold[open] > summary { margin-bottom: 10px; }
