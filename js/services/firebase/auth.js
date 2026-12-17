@@ -23,7 +23,10 @@ export async function signIn() {
     if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') return;
     // 網站在 github.io、登入頁在 firebaseapp.com，改用整頁跳轉在新版瀏覽器會登不進來，所以直接請使用者允許彈出視窗
     if (e.code === 'auth/popup-blocked') throw new Error('瀏覽器擋住了 Google 登入視窗。請允許這個網站開啟彈出式視窗（網址列右邊的圖示），再按一次登入。');
-    throw new Error('登入失敗：' + (e.code || e.message));
+    if (['auth/web-storage-unsupported', 'auth/operation-not-supported-in-this-environment', 'auth/internal-error', 'auth/missing-initial-state'].includes(e.code))
+      throw new Error('這個瀏覽器擋住了 Google 登入需要的資料。請改用手機的 Chrome（iPhone 用 Safari）直接打開網站再登入，不要從 LINE、IG 裡點連結。');
+    if (e.code === 'auth/network-request-failed') throw new Error('網路連線不穩，請確認網路後再按一次登入。');
+    throw new Error('登入失敗：' + (e.code || e.message) + '。可以改用 Chrome／Safari 直接打開網站再試一次。');
   }
 }
 

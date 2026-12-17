@@ -16,6 +16,16 @@
     <div class="boot">載入中…</div>
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script>
+    // LINE 內建瀏覽器沒辦法完成 Google 登入：自動改用手機的預設瀏覽器（Chrome／Safari）打開
+    (function () {
+      var ua = navigator.userAgent || '';
+      if (/\bLine\//i.test(ua) && !/[?&]openExternalBrowser=1/.test(location.search)) {
+        var q = location.search ? location.search + '&openExternalBrowser=1' : '?openExternalBrowser=1';
+        location.replace(location.pathname + q + location.hash);
+      }
+    })();
+  </script>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

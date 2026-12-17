@@ -455,3 +455,10 @@ details.fold[open] > summary { margin-bottom: 10px; }
 details.course-group > .grid { margin-top: 10px; }
 details.course-group > .course { margin-top: 10px; }
 .modal details.fold .chips { margin-top: 6px; }
+
+/* 登入頁：內建瀏覽器提醒與錯誤說明 */
+.warn-box { background: #FFF4E5; border: 1px solid #F2C98B; border-radius: 12px; padding: 12px 14px; margin-top: 14px; font-size: .875rem; text-align: left; line-height: 1.6; }
+.login-help { margin-top: 12px; text-align: left; font-size: .875rem; }
+.login-help summary { cursor: pointer; color: var(--muted); }
+.login-help ol { padding-left: 20px; margin: 6px 0; line-height: 1.7; }
+.login-help code { word-break: break-all; font-size: .8rem; }

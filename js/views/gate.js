@@ -31,11 +31,24 @@ export function login() {
           <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.2-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.2-.1-2.3-.4-3.5z"/></svg>
           使用 Google 帳號登入
         </button>
+        ${inAppNotice()}
+        <details class="login-help"><summary>登入後跳出英文錯誤畫面？</summary>
+          <p class="small">如果看到「Unable to process request due to missing initial state」之類的英文畫面：</p>
+          <ol class="small"><li>把那個錯誤分頁關掉。</li><li>不要從 LINE、IG、FB 裡直接點連結，改用手機的 <b>Chrome</b>（iPhone 用 <b>Safari</b>）打開網址：<br><code>${esc(location.origin + location.pathname)}</code></li><li>再按一次「使用 Google 帳號登入」。若還是不行，到瀏覽器設定允許這個網站的彈出式視窗與 Cookie。</li></ol>
+        </details>
         <p class="muted small" style="margin-top:12px">專為中央大學地球科學學系學生設計</p>
         <div class="features"><div><b>學分對照</b><span>掌握門檻與進度</span></div><div><b>AI 選課</b><span>推薦不衝堂課程</span></div><div><b>考古題庫</b><span>歷屆考題輕鬆找</span></div></div>
       </div>
     </div>
   </div>`;
+}
+
+// LINE、IG、FB 等 App 裡的內建瀏覽器常常登不進 Google，提醒改用 Chrome／Safari
+const IN_APP = /FBAN|FBAV|Instagram|\bLine\/|MicroMessenger|KAKAOTALK|; wv\)/i;
+function inAppNotice() {
+  if (!IN_APP.test(navigator.userAgent || '')) return '';
+  return `<div class="warn-box" role="alert"><b>你正在 App 的內建瀏覽器裡</b><br>Google 登入在這裡常常會失敗。請按右上角「⋯」選「用瀏覽器開啟」，或複製網址貼到 Chrome／Safari。
+    <button type="button" class="btn secondary small" style="margin-top:8px" data-action="copy-site">複製網址</button></div>`;
 }
 
 function accountPicker() {
@@ -107,6 +120,11 @@ export function onboard() {
 export const actions = {
   // 模擬版跳出示範帳號清單；正式版跳出 Google 的「選擇帳戶」視窗
   'login-open'() { if (auth.isMock) accountPicker(); else return auth.signIn(); },
+  async 'copy-site'() {
+    const url = location.origin + location.pathname;
+    try { await navigator.clipboard.writeText(url); toast('已複製網址，貼到 Chrome／Safari 打開'); }
+    catch { prompt('複製這個網址，貼到 Chrome／Safari 打開：', url); }
+  },
   // 切換帳號：選了新帳號就取代目前登入
   async 'switch-account'() {
     if (auth.isMock) { accountPicker(); return; }
