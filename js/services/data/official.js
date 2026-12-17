@@ -800,6 +800,11 @@ export function buildOfficial(years = [115]) {
     const c = courses.find(x => x.id === old), n = courses.find(x => x.id === now);
     if (c && n) Object.assign(c, { noOffer: true, terms: [], geOnly: true, name: `${c.name}（舊課號，同${n.name}）` });
   });
+  // 地科系一年級的大一體育固定在週四下午 1～3 點（第 5、6 節）的 S 班，選課時跟必修一起先排好
+  ['pe1011-s', 'pe1022-s'].forEach(id => {
+    const c = courses.find(x => x.id === id);
+    if (c) Object.assign(c, { deptPE: true, prereq: `地科系一年級固定班（週四 13:00–14:50）。${c.prereq}` });
+  });
   courses.forEach(applyGeRule);
   const offerings = [];
   const add = (c, i, sem) => {
