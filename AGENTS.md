@@ -97,6 +97,13 @@
 - 封面或檔名有學長姐姓名、學號的報告與作業**不上傳**。
 - 老師講義、學長姐筆記、考卷照片可以上傳。
 
+## Google 登入（2026-12-17 修改）
+
+- 手機常出現「missing initial state」錯誤，原因是舊做法要經過 firebaseapp.com 的登入頁，與 github.io 的資料被瀏覽器隔開。
+- 現在 `auth.js` 改用 Google Identity Services（`accounts.google.com/gsi/client`）在本網站取得 access token，再用 `signInWithCredential` 交給 Firebase；失敗才退回 `signInWithPopup`。
+- 需要的設定（已完成）：Google Cloud Console → zhongyang-dike → 憑證 → 「Web client (auto created by Google Service)」的「已授權的 JavaScript 來源」加入 `https://aa0958568559-bot.github.io`。換網址時要一起改。
+- 另外：LINE 內建瀏覽器會自動加 `openExternalBrowser=1` 改用手機瀏覽器；IG、FB 等內建瀏覽器在登入頁顯示提醒。
+
 ## 管理員 Gmail 通知
 
 - 有人申請帳號、回報問題、上傳考古題或重點、寫課程評價時，網站呼叫 `js/services/notify.js` 的 `notifyAdmin()`，POST 到 Google Apps Script 網頁應用程式，用管理員的 Gmail 寄信（每小時上限 30 封）。
