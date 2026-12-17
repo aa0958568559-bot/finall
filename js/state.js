@@ -53,7 +53,7 @@ export function applyCustomCourses() {
   S.catalog.courses = S.catalog.courses.filter(c => !c.custom).map(applyGeRule);
   S.catalog.offerings = S.catalog.offerings.filter(o => !o.custom);
   (S.user?.customCourses || []).forEach(cc => {
-    S.catalog.courses.push({ id: cc.id, name: cc.name, code: '', credits: Number(cc.credits) || 0, type: cc.type || 'elective',
+    S.catalog.courses.push({ id: cc.id, name: cc.name, code: cc.code || '', dept: cc.dept || '', credits: Number(cc.credits) || 0, type: cc.type || 'elective',
       category: '自訂課程', grade: '不限', terms: [], coreGroup: '', tags: [], equivalents: [], prereq: '', custom: true, order: 9999 });
     if (cc.semester) S.catalog.offerings.push({ id: `${cc.id}@${cc.semester}`, courseId: cc.id, semester: cc.semester, teacher: cc.teacher || '（自訂）',
       room: cc.room || '', slots: cc.slots || [], demo: false, custom: true });

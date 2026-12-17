@@ -6,7 +6,7 @@ import { conflictsFor, equivalentCourseIds, equivalentHits, offeringOf, slotText
 import { programsOf, sumCredits } from '../logic/credits.js';
 import { gradeRequiredIds, isGradeRequired, prefillRequiredPlan } from '../logic/requirements.js';
 import { core } from '../core.js';
-import { kindOf, gradeKeyOf, KINDS, GRADES, DAYS_OPT } from '../logic/catalog.js';
+import { kindOf, gradeKeyOf, KINDS, KIND_LABEL, GRADES, DAYS_OPT } from '../logic/catalog.js';
 
 const NEW_F = () => ({ q: '', k: [], g: [], d: [], mine: false, noClash: false, hideDone: false });
 const F = () => (S.ui.selFilter && Array.isArray(S.ui.selFilter.k)) ? S.ui.selFilter : (S.ui.selFilter = { ...NEW_F(), q: S.ui.selFilter?.q || '' });
@@ -23,7 +23,7 @@ export async function preload() {
 
 export function planItems(planIds, semester) {
   const offs = offeringsOf(semester);
-  return planIds.map((id, i) => { const o = offeringOf(offs, id); return o ? { name: courseName(id), sub: o.room, slots: o.slots, color: i } : null; }).filter(Boolean);
+  return planIds.map((id, i) => { const o = offeringOf(offs, id); return o ? { id, name: courseName(id), sub: o.room, slots: o.slots, color: i } : null; }).filter(Boolean);
 }
 
 export function render() {
@@ -140,6 +140,10 @@ const slotRow = (sl = { day: 1, start: '13:00', end: '14:50' }) => `<div class="
 const ccFields = (c = {}) => `
   <div class="field"><label>課名</label><input name="name" class="input" required maxlength="40" placeholder="例如：資料庫管理" value="${esc(c.name || '')}"></div>
   <div class="row">
+    <div class="field"><label>開課系所（外系課必填）</label><input name="dept" class="input" maxlength="12" placeholder="例如：太空系" value="${esc(c.dept || '')}"></div>
+    <div class="field"><label>課號（選填）</label><input name="code" class="input" maxlength="12" placeholder="例如：SS2001" value="${esc(c.code || '')}"></div>
+  </div>
+  <div class="row">
     <div class="field"><label>學分</label><input name="credits" type="number" min="0" max="9" value="${c.credits ?? 3}" class="input" required></div>
     <div class="field"><label>類別</label><select name="type" class="input">${[['elective', '選修'], ['required', '必修'], ['general', '通識']].map(([v, l]) => `<option value="${v}" ${c.type === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
   </div>
@@ -163,6 +167,34 @@ function customCourseCard() {
       <button class="btn secondary block" style="margin-top:10px">新增並加入課表</button>
     </form>
   </details>`;
+}
+
+// 檢查自訂課程會不會和網站上的課重複。外系同名課（例如太空系電磁學）填了開課系所就可以新增，
+// 課名會自動加上系名；但課號相同、或時間和地科系那門完全一樣，就是同一門課，擋下來。
+const isGeo = d => !d || /地科|地球科學|地球/.test(d);
+const sameSlots = (a = [], b = []) => a.length === b.length && a.every(x => b.some(y => y.day === x.day && y.start === x.start && y.end === x.end));
+function checkCustom(fd, slots, excludeId = null) {
+  const p = S.user;
+  let name = fd.get('name').trim();
+  const dept = (fd.get('dept') || '').trim(), code = (fd.get('code') || '').trim().toUpperCase();
+  if (!name) return { err: '請填課名' };
+  const others = S.catalog.courses.filter(c => c.id !== excludeId);
+  if (code) {
+    const byCode = others.find(c => (c.code || '').toUpperCase().split(/[\/／、,\s]+/).includes(code));
+    if (byCode) return { err: `課號 ${code} 就是網站上的「${byCode.name}」，請用上方搜尋直接加入`, search: byCode };
+  }
+  const base = others.filter(c => !c.custom && norm(c.name) === norm(name));
+  if (base.length) {
+    const c0 = base[0];
+    if (isGeo(dept)) return { err: `網站已經有「${c0.name}」${c0.code ? `（${c0.code}）` : ''}。如果你要加的是別系的同名課，請在「開課系所」填系名，例如：太空系`, search: c0 };
+    const offs = offeringsOf(p.semester);
+    const twin = base.find(c => sameSlots(offeringOf(offs, c.id)?.slots, slots));
+    if (twin) return { err: `時間和網站上的「${twin.name}」完全一樣，應該是同一門課，請用上方搜尋直接加入`, search: twin };
+    if (!name.includes(dept)) name = `${name}（${dept}）`;
+  }
+  const mine = others.find(c => c.custom && norm(c.name) === norm(name));
+  if (mine) return { err: `你已經新增過「${mine.name}」了，可以在上面的「我新增的課」修改` };
+  return { name, dept, code };
 }
 
 // 讀表單裡的時段；有錯就回傳錯誤訊息
@@ -260,6 +292,34 @@ export const actions = {
     toast('已回到選課模式，改完記得再按一次確定');
     core.go('select');
   },
+  // 課表上的課：點一下看資料；右鍵（或資料視窗裡的按鈕）移出課表
+  'tt-course'(el) {
+    const id = el.dataset.id, c = S.courseMap[id];
+    if (!c) return;
+    const o = offeringOf(offeringsOf(S.user.semester), id) || {};
+    const r = ratingsMap()[id];
+    const row = (k, v) => v ? `<div class="row between tt-info"><span class="muted">${k}</span><b>${v}</b></div>` : '';
+    openModal(`${modalHead(c.name)}
+      ${row('課號', esc(c.code || (c.custom ? '自訂課程' : '')))}
+      ${row('學分', c.creditsUnknown ? '待確認' : c.credits + ' 學分')}
+      ${row('類別', KIND_LABEL[kindOf(c)] + (c.category ? `・${esc(c.category)}` : ''))}
+      ${row('時間', esc(slotsText(o.slots || [])))}
+      ${row('老師', esc(o.teacher || c.teacher || ''))}
+      ${row('教室', esc(o.room || c.room || ''))}
+      ${row('評價', r ? `★ ${r.overall}` : '')}
+      <div class="row" style="gap:8px;margin-top:16px;flex-wrap:wrap">
+        ${c.custom ? `<button type="button" class="btn secondary" data-action="edit-custom" data-id="${id}">修改這門自訂課程</button>` : `<button type="button" class="btn secondary" data-action="detail" data-id="${id}">課程詳情・考古・評價</button>`}
+        <button type="button" class="btn ghost" data-action="tt-drop" data-id="${id}">移出課表（退選）</button>
+      </div>
+      <p class="small muted" style="margin-top:10px">小提醒：電腦上也可以在課表的課上按右鍵，直接移出課表。這裡只改網站上的課表，學校選課系統要另外退選。</p>`);
+  },
+  async 'tt-drop'(el) {
+    const id = el.dataset.id, c = S.courseMap[id];
+    if (!c || !confirm(`把「${c.name}」移出課表？`)) return;
+    closeModal();
+    await togglePlan(id);
+    core.render();
+  },
   'cc-add-slot'(el) {
     const box = el.closest('form').querySelector('.cc-slots');
     const last = [...box.querySelectorAll('.cc-slot')].pop();
@@ -297,25 +357,21 @@ export const forms = {
   'sel-search'(fd) { F().q = fd.get('q').trim(); core.render(); },
   async 'custom-course'(fd) {
     const p = S.user;
-    const name = fd.get('name').trim();
-    if (!name) { toast('請填課名'); return; }
     const { slots, err } = readSlots(fd);
     if (err) { toast(err); return; }
-    // 擋重複：網站已有的課、或自己已新增過的課
-    const same = S.catalog.courses.find(c => norm(c.name) === norm(name));
-    if (same) {
-      const offered = offeringOf(offeringsOf(p.semester), same.id);
-      toast(same.custom ? `你已經新增過「${same.name}」了`
-        : offered ? `網站已經有「${same.name}」，請用上方搜尋直接加入` : `網站已經有「${same.name}」（${p.semester} 沒開課），不用另外新增`);
-      if (offered && !same.custom) { F().q = same.name; core.render(); }
+    const chk = checkCustom(fd, slots);
+    if (chk.err) {
+      toast(chk.err);
+      if (chk.search && offeringOf(offeringsOf(p.semester), chk.search.id)) { F().q = chk.search.name; core.render(); }
       return;
     }
+    const { name, dept, code } = chk;
     const id = `my-${Date.now().toString(36)}`;
     const offerings = [...offeringsOf(p.semester), { courseId: id, semester: p.semester, slots }];
     const cf = conflictsFor(id, p.plan || [], offerings, p.unavailable || []);
     if (cf.courses.length) { toast(`與 ${cf.courses.map(courseName).join('、')} 衝堂，無法新增`); return; }
     if (cf.blocked.length) { toast(`撞到「${cf.blocked[0].label}」，無法新增`); return; }
-    const cc = { id, name, credits: Number(fd.get('credits')) || 0, type: fd.get('type'), semester: p.semester, slots,
+    const cc = { id, name, dept, code, credits: Number(fd.get('credits')) || 0, type: fd.get('type'), semester: p.semester, slots,
       teacher: fd.get('teacher').trim(), room: fd.get('room').trim() };
     await saveUser({ customCourses: [...(p.customCourses || []), cc], plan: [...(p.plan || []), id] });
     toast(`已新增「${name}」並加入課表`);
@@ -323,19 +379,18 @@ export const forms = {
   },
   async 'custom-edit'(fd) {
     const p = S.user, id = fd.get('id');
-    const name = fd.get('name').trim();
-    if (!name) { toast('請填課名'); return; }
     const { slots, err } = readSlots(fd);
     if (err) { toast(err); return; }
-    const same = S.catalog.courses.find(c => c.id !== id && norm(c.name) === norm(name));
-    if (same) { toast(`已經有「${same.name}」這門課了，請換個課名`); return; }
+    const chk = checkCustom(fd, slots, id);
+    if (chk.err) { toast(chk.err); return; }
+    const { name, dept, code } = chk;
     const offerings = [...offeringsOf(p.semester).filter(o => o.courseId !== id), { courseId: id, semester: p.semester, slots }];
     if ((p.plan || []).includes(id)) {
       const cf = conflictsFor(id, (p.plan || []).filter(x => x !== id), offerings, p.unavailable || []);
       if (cf.courses.length) { toast(`與 ${cf.courses.map(courseName).join('、')} 衝堂，請改時段`); return; }
       if (cf.blocked.length) { toast(`撞到「${cf.blocked[0].label}」，請改時段`); return; }
     }
-    const list = (p.customCourses || []).map(c => c.id === id ? { ...c, name, credits: Number(fd.get('credits')) || 0, type: fd.get('type'), slots,
+    const list = (p.customCourses || []).map(c => c.id === id ? { ...c, name, dept, code, credits: Number(fd.get('credits')) || 0, type: fd.get('type'), slots,
       teacher: fd.get('teacher').trim(), room: fd.get('room').trim() } : c);
     await saveUser({ customCourses: list });
     closeModal();

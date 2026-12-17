@@ -467,3 +467,7 @@ details.course-group > .course { margin-top: 10px; }
 .cc-slot .field { flex: 1; min-width: 0; }
 .cc-slot .cc-del-slot { margin-bottom: 4px; }
 .cc-item { padding: 8px 0; border-bottom: 1px solid var(--line); gap: 8px; }
+.tt-block.clickable { cursor: pointer; }
+.tt-block.clickable:hover, .tt-block.clickable:focus-visible { filter: brightness(.95); outline: 2px solid currentColor; outline-offset: -2px; }
+.tt-info { padding: 8px 0; border-bottom: 1px solid var(--line); gap: 12px; }
+.tt-info b { text-align: right; }

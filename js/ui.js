@@ -55,7 +55,8 @@ export function timetable(items, blocked = [], hourH = 36) {
   const cols = days.map(d => {
     const blocks = [];
     items.forEach((it, i) => it.slots.filter(s => s.day === d).forEach(s => {
-      blocks.push(`<div class="tt-block c${(it.color ?? i) % 5}" style="top:${top(s.start)}px;height:${Math.max(18, top(s.end) - top(s.start) - 2)}px" title="${esc(it.name)} ${s.start}-${s.end}"><b>${esc(it.name)}</b><span>${s.start}-${s.end}</span>${it.sub ? `<span>${esc(it.sub)}</span>` : ''}</div>`);
+      const act = it.id ? ` data-action="tt-course" data-id="${esc(it.id)}" role="button" tabindex="0"` : '';
+      blocks.push(`<div class="tt-block c${(it.color ?? i) % 5}${it.id ? ' clickable' : ''}"${act} style="top:${top(s.start)}px;height:${Math.max(18, top(s.end) - top(s.start) - 2)}px" title="${esc(it.name)} ${s.start}-${s.end}"><b>${esc(it.name)}</b><span>${s.start}-${s.end}</span>${it.sub ? `<span>${esc(it.sub)}</span>` : ''}</div>`);
     }));
     blocked.filter(u => u.day === d).forEach(u => {
       blocks.push(`<div class="tt-block blocked" style="top:${top(u.start)}px;height:${Math.max(18, top(u.end) - top(u.start) - 2)}px" title="${esc(u.label)}"><b>${esc(u.label || '不可上課')}</b><span>不可上課</span></div>`);

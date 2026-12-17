@@ -199,6 +199,17 @@ document.addEventListener('submit', async e => {
   finally { if (btn && document.contains(btn)) btn.disabled = false; }
 });
 
+// 課表上的課：右鍵直接問要不要移出課表；鍵盤 Enter 等同點一下
+document.addEventListener('contextmenu', e => {
+  const b = e.target.closest('.tt-block[data-id]');
+  if (!b) return;
+  e.preventDefault();
+  actions['tt-drop'](b).catch(err => toast(err.message || '發生錯誤，請再試一次'));
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.matches?.('.tt-block[data-action]')) actions['tt-course'](e.target);
+});
+
 // 記住使用者自己打開／收起的群組（data-gkey），重畫畫面後維持原狀
 document.addEventListener('click', e => {
   const sum = e.target.closest('summary'); const d = sum?.parentElement;
