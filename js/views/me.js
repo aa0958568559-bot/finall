@@ -16,10 +16,12 @@ export function render() {
   const completed = new Set(p.completed || []);
   const reviewable = [...new Set([...(p.plan || []), ...(p.completed || [])])].filter(id => S.courseMap[id]);
   const reviewed = new Set((S.reviews || []).filter(r => r.mine).map(r => r.courseId));
+  const isPE = c => /^PE/.test(c.code || '');
   const courseGroups = [
     ['required', '必修', c => c.type === 'required' || c.category === '共同必修'],
-    ['elective', '選修', c => c.type === 'elective'],
-    ['general', '通識', c => c.type === 'general' && c.category !== '共同必修']
+    ['elective', '選修', c => c.type === 'elective' && !isPE(c)],
+    ['general', '通識', c => c.type === 'general' && c.category !== '共同必修'],
+    ['pe', '體育', isPE]
   ];
   const courseLabel = c => `${esc(c.name)}（${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}）${c.custom ? ' <span class="tag">自訂</span>' : ''}`;
   const item = (c, on) => `<label class="row small check" data-filter-item="${esc([c.name, c.code].join(' '))}"><input type="checkbox" name="completed" value="${c.id}" ${on ? 'checked' : ''}> ${courseLabel(c)}${c.custom ? ` <button type="button" class="btn ghost" style="padding:2px 8px;font-size:12px" data-action="del-custom" data-id="${c.id}">刪除</button>` : ''}</label>`;

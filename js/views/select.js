@@ -37,7 +37,7 @@ export function render() {
   const q = f.q.trim();
   const query = q.toLocaleLowerCase();
   const list = offerings.map(o => ({ o, c: S.courseMap[o.courseId] })).filter(({ o, c }) => c &&
-    (f.type === 'all' || c.type === f.type) && (!f.mine || mine.has(c.id)) &&
+    (f.type === 'all' ? (q || !/^PE/.test(c.code || '')) : f.type === 'pe' ? /^PE/.test(c.code || '') : c.type === f.type && !/^PE/.test(c.code || '')) && (!f.mine || mine.has(c.id)) &&
     (!q || c.name.toLocaleLowerCase().includes(query) || String(c.code || c.id).toLocaleLowerCase().includes(query) || o.teacher.includes(q)))
     .sort((a, b) => Number(isGradeRequired(b.c, p.grade)) - Number(isGradeRequired(a.c, p.grade)));
 
@@ -82,7 +82,7 @@ export function render() {
     <div class="split select-layout">
       <div>
         <div class="chips" style="margin-bottom:16px">
-          ${[['all', '全部'], ['required', '必修'], ['elective', '選修'], ['general', '通識']].map(([k, l]) => `<button class="chip ${f.type === k ? 'on' : ''}" data-action="sel-type" data-v="${k}" aria-pressed="${f.type === k}">${l}</button>`).join('')}
+          ${[['all', '全部'], ['required', '必修'], ['elective', '選修'], ['general', '通識'], ['pe', '體育']].map(([k, l]) => `<button class="chip ${f.type === k ? 'on' : ''}" data-action="sel-type" data-v="${k}" aria-pressed="${f.type === k}">${l}</button>`).join('')}
           <button class="chip ${f.mine ? 'on' : ''}" data-action="sel-mine" aria-pressed="${f.mine}">只看我的學程</button>
           ${q ? `<button class="chip on" data-action="sel-clear">搜尋：${esc(q)} ✕</button>` : ''}
         </div>
