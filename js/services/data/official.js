@@ -415,6 +415,9 @@ function demoSlots(i, credits) {
   return [{ day, start, end: `${String(h + hours).padStart(2, '0')}:00` }];
 }
 
+// 115-2 選課紀錄上看得到學分的課（原本是「學分待確認」）
+const EXTRA_CREDITS = { gp3063: 3, gp5024: 3 };
+
 export function buildOfficial(years = [115]) {
   const courses = C.map(([id, name, code, credits, type, category, grade, terms, coreGroup, tags, equivalents], i) =>
     ({ id, name, code, credits, type, category, grade, terms, coreGroup, tags, equivalents, prereq: '', order: i }));
@@ -422,6 +425,11 @@ export function buildOfficial(years = [115]) {
     id, name, code, credits: 0, creditsUnknown: true, type: 'elective', category: grade === '研究所' ? '研究所課程' : '系選修',
     grade, terms: [2], coreGroup: '', tags, equivalents: [], prereq: '', order: courses.length
   }));
+  // 學分已由選課紀錄確認的課
+  Object.entries(EXTRA_CREDITS).forEach(([id, credits]) => {
+    const c = courses.find(x => x.id === id);
+    if (c) Object.assign(c, { credits, creditsUnknown: false });
+  });
   EXTRA_OTHER.forEach(([id, name, category, grade, terms, tags]) => courses.push({
     id, name, code: '', credits: 0, creditsUnknown: true, type: category === '通識' ? 'general' : 'elective', category,
     grade, terms, coreGroup: '', tags, equivalents: [], prereq: '', order: courses.length

@@ -31,6 +31,9 @@ export async function loadData() {
 }
 
 // 使用者自己新增的課（選課系統有、網站還沒收錄的課）：存在自己的 users 文件，只加進自己看到的課程清單
+// 比對課名用：去掉空白、括號、符號，大小寫一致
+export const normName = t => String(t || '').toLowerCase().replace(/[\s　（）()［］\[\]・·\-－_]/g, '');
+
 export function applyCustomCourses() {
   if (!S.catalog) return;
   S.catalog.courses = S.catalog.courses.filter(c => !c.custom);
@@ -38,7 +41,7 @@ export function applyCustomCourses() {
   (S.user?.customCourses || []).forEach(cc => {
     S.catalog.courses.push({ id: cc.id, name: cc.name, code: '', credits: Number(cc.credits) || 0, type: cc.type || 'elective',
       category: '自訂課程', grade: '不限', terms: [], coreGroup: '', tags: [], equivalents: [], prereq: '', custom: true, order: 9999 });
-    S.catalog.offerings.push({ id: `${cc.id}@${cc.semester}`, courseId: cc.id, semester: cc.semester, teacher: cc.teacher || '（自訂）',
+    if (cc.semester) S.catalog.offerings.push({ id: `${cc.id}@${cc.semester}`, courseId: cc.id, semester: cc.semester, teacher: cc.teacher || '（自訂）',
       room: cc.room || '', slots: cc.slots || [], demo: false, custom: true });
   });
   S.courseMap = Object.fromEntries(S.catalog.courses.map(c => [c.id, c]));

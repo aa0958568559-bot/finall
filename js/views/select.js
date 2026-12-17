@@ -1,5 +1,5 @@
 // F04 選課助手、F05 不能上課的時段、F08 確定課程與模式切換
-import { S, saveUser, offeringsOf, courseName, ratingsMap } from '../state.js';
+import { S, normName, saveUser, offeringsOf, courseName, ratingsMap } from '../state.js';
 import { esc, toast, timetable, empty } from '../ui.js';
 import { conflictsFor, equivalentCourseIds, equivalentHits, offeringOf, slotText, slotsText, toMin, TYPE_LABEL, DAY_LABEL } from '../logic/schedule.js';
 import { programsOf, sumCredits } from '../logic/credits.js';
@@ -129,7 +129,7 @@ function customCourseCard() {
 }
 
 // 比對課名用：去掉空白、括號與大小寫差異
-const norm = t => String(t || '').toLowerCase().replace(/[\s　（）()［］\[\]・·\-－_]/g, '').replace(/[ⅠI]$/u, '1').replace(/[ⅡII]{1,2}$/u, '2');
+const norm = normName;
 
 export function unavailableCard() {
   const unavailable = S.user.unavailable || [];

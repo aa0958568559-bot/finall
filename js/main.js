@@ -188,6 +188,23 @@ document.addEventListener('submit', async e => {
   finally { if (btn && document.contains(btn)) btn.disabled = false; }
 });
 
+// 清單即時搜尋：<input data-filter> 會篩選同一張卡片裡的 [data-filter-item]
+document.addEventListener('input', e => {
+  const box = e.target.closest('[data-filter]');
+  if (!box) return;
+  const scope = box.closest('.card, .onboard-card') || document;
+  const q = box.value.toLowerCase().replace(/\s/g, '');
+  let shown = 0;
+  scope.querySelectorAll('[data-filter-item]').forEach(el => {
+    const hit = !q || el.dataset.filterItem.toLowerCase().replace(/\s/g, '').includes(q);
+    el.hidden = !hit; if (hit) shown++;
+  });
+  scope.querySelectorAll('.completed-group').forEach(g => { g.hidden = !!q && !g.querySelector('[data-filter-item]:not([hidden])'); });
+  if (q) scope.querySelectorAll('details.completed-archive').forEach(d => { if (d.querySelector('[data-filter-item]:not([hidden])')) d.open = true; });
+  const empty = scope.querySelector('[data-filter-empty]');
+  if (empty) empty.hidden = !q || shown > 0;
+});
+
 document.addEventListener('change', async e => {
   const el = e.target;
   try {

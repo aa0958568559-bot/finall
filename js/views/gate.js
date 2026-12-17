@@ -86,8 +86,10 @@ export function onboard() {
     body = `<h2>你想修哪些學程或領域專長？</h2><p class="muted small">可以複選，之後隨時能改。</p>
       <div class="option-grid">${S.catalog.programs.map(p => `<button class="option ${o.programs.includes(p.id) ? 'on' : ''}" data-action="ob-toggle" data-k="programs" data-v="${p.id}" aria-pressed="${o.programs.includes(p.id)}"><b>${esc(p.name)}</b><span class="muted small">${p.kind}・需 ${p.need} 學分</span></button>`).join('')}</div>`;
   } else {
-    body = `<h2>你已經修過哪些課？</h2><p class="muted small">勾選已經修完並及格的課，系統才算得出你還差多少學分。</p>
-      <div class="option-grid">${S.catalog.courses.map(c => `<button class="option ${o.completed.includes(c.id) ? 'on' : ''}" data-action="ob-toggle" data-k="completed" data-v="${c.id}" aria-pressed="${o.completed.includes(c.id)}"><b>${esc(c.name)}</b><span class="muted small">${TYPE_LABEL[c.type]}・${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}</span></button>`).join('')}</div>`;
+    body = `<h2>你已經修過哪些課？</h2><p class="muted small">勾選已經修完並及格的課，系統才算得出你還差多少學分。找不到的課，設定完可以到「我的 → 已修課程」自己新增。</p>
+      <input class="input" type="search" data-filter placeholder="🔍 搜尋課名或課號" style="margin:6px 0 10px">
+      <p class="small muted" data-filter-empty hidden>找不到符合的課，設定完可以到「我的」自己新增。</p>
+      <div class="option-grid">${S.catalog.courses.map(c => `<button class="option ${o.completed.includes(c.id) ? 'on' : ''}" data-filter-item="${esc([c.name, c.code].join(' '))}" data-action="ob-toggle" data-k="completed" data-v="${c.id}" aria-pressed="${o.completed.includes(c.id)}"><b>${esc(c.name)}</b><span class="muted small">${TYPE_LABEL[c.type]}・${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}</span></button>`).join('')}</div>`;
   }
   return `<div class="onboard"><div class="onboard-card">
     <h1>嗨，歡迎加入！花 30 秒設定一下吧</h1>
@@ -124,7 +126,7 @@ export const actions = {
     const arr = S.ui.ob[el.dataset.k];
     const i = arr.indexOf(el.dataset.v);
     if (i >= 0) arr.splice(i, 1); else arr.push(el.dataset.v);
-    core.render();
+    el.classList.toggle('on', i < 0); el.setAttribute('aria-pressed', String(i < 0));
   },
   'ob-prev'() { S.ui.ob.step--; core.render(); },
   async 'ob-next'() {

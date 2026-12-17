@@ -425,3 +425,6 @@ legend { font-weight: 500; font-size: .9rem; margin-bottom: 6px; }
 details.custom-course summary { cursor: pointer; list-style: none; }
 details.custom-course summary::-webkit-details-marker { display: none; }
 details.custom-course[open] summary { margin-bottom: 10px; }
+
+/* 搜尋過濾時隱藏 */
+[hidden] { display: none !important; }
