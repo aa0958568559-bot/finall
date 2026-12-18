@@ -31,6 +31,9 @@ export function login() {
           <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.2-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.2-.1-2.3-.4-3.5z"/></svg>
           使用 Google 帳號登入
         </button>
+        <button class="btn ghost block guest-btn" data-action="login-guest">先用訪客身分看看（限 1 小時）</button>
+        <p class="small muted" style="margin-top:4px">訪客不用申請，可以試用選課、課表、學分進度；不能看考古題內容、上傳或寫評價。1 小時後會自動登出並刪除訪客資料。</p>
+        ${guestNotice ? `<div class="warn-box" role="status">${esc(guestNotice)}</div>` : ''}
         ${inAppNotice()}
         <details class="login-help"><summary>登入後跳出英文錯誤畫面？</summary>
           <p class="small">如果看到「Unable to process request due to missing initial state」之類的英文畫面：</p>
@@ -49,6 +52,28 @@ function inAppNotice() {
   if (!IN_APP.test(navigator.userAgent || '')) return '';
   return `<div class="warn-box" role="alert"><b>你正在 App 的內建瀏覽器裡</b><br>Google 登入在這裡常常會失敗。請按右上角「⋯」選「用瀏覽器開啟」，或複製網址貼到 Chrome／Safari。
     <button type="button" class="btn secondary small" style="margin-top:8px" data-action="copy-site">複製網址</button></div>`;
+}
+
+// ---------- 訪客（1 小時） ----------
+let guestNotice = '', guestTimer = null, guestTick = null;
+export function guestLeftMin() { return Math.max(0, Math.ceil(((S.user?.expiresAt || 0) - Date.now()) / 60000)); }
+export function startGuestTimer() {
+  clearTimeout(guestTimer); clearInterval(guestTick);
+  const left = (S.user?.expiresAt || 0) - Date.now();
+  guestTimer = setTimeout(() => endGuest(true), Math.max(0, left));
+  // 每 30 秒更新畫面上的剩餘分鐘
+  guestTick = setInterval(() => document.querySelectorAll('[data-guest-left]').forEach(e => { e.textContent = guestLeftMin(); }), 30000);
+}
+// 結束訪客：刪掉訪客的資料與匿名帳號，回到登入頁
+export async function endGuest(expired = false) {
+  clearTimeout(guestTimer); clearInterval(guestTick);
+  const uid = S.account?.uid;
+  guestNotice = expired ? '訪客的 1 小時已經到了，訪客資料已刪除。想繼續使用，請用中央大學學號申請帳號，或再用訪客身分進來一次。' : '';
+  closeModal();
+  if (uid) await db.deleteGuest(uid).catch(() => {});
+  S.ui = {};
+  history.replaceState(null, '', location.pathname + location.search);
+  await auth.deleteGuestAccount();
 }
 
 function accountPicker() {
@@ -127,6 +152,7 @@ export const actions = {
   },
   // 切換帳號：選了新帳號就取代目前登入
   async 'switch-account'() {
+    if (S.account?.guest) { await endGuest(false); return; }
     if (auth.isMock) { accountPicker(); return; }
     history.replaceState(null, '', location.pathname + location.search);
     await auth.signIn();
@@ -137,7 +163,14 @@ export const actions = {
     history.replaceState(null, '', location.pathname + location.search); // 換帳號後從首頁開始
     await auth.signIn(a);
   },
-  async logout() { S.ui = {}; await auth.signOut(); location.hash = ''; },
+  async logout() {
+    if (S.account?.guest) { if (confirm('離開訪客模式？訪客資料會一起刪除。')) await endGuest(false); return; }
+    S.ui = {}; await auth.signOut(); location.hash = '';
+  },
+  async 'login-guest'(el) {
+    el.disabled = true; guestNotice = '';
+    try { await auth.signInGuest(); } finally { el.disabled = false; }
+  },
   async recheck() {
     await loadUser();
     if (S.user.status === 'approved') { await loadData(); toast('已通過核可，歡迎！'); }

@@ -101,6 +101,7 @@ function shell(active, content) {
       <div class="sidebar-foot">${auth.isMock ? '前端版本・使用模擬資料與模擬服務' : ''}</div>
     </aside>
     <main class="main">
+      ${u.role === 'guest' ? `<div class="guest-bar" role="status">👋 訪客模式・剩 <b data-guest-left>${gate.guestLeftMin()}</b> 分鐘，時間到會自動登出並刪除訪客資料。有問題請按右下角「回報問題」聯絡管理員。<button type="button" class="btn ghost small" data-action="logout">結束訪客</button></div>` : ''}
       <div class="topbar">
         <button type="button" class="nav-toggle" data-action="toggle-nav" aria-label="${navCollapsed() ? '展開左側選單' : '收合左側選單'}" title="${navCollapsed() ? '展開左側選單' : '收合左側選單'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
         <span class="topbar-gap"></span>
@@ -262,7 +263,14 @@ auth.init(async account => {
   S.user = null; S.catalog = null; S.ui = {};
   if (!account) { render(); return; }
   app.innerHTML = '<div class="boot">載入你的資料…</div>';
-  try { await loadUser(); }
-  catch (e) { console.error(e); toast('讀取資料失敗'); }
+  try {
+    await loadUser();
+    if (account.guest) {
+      if (!S.user) S.user = await db.createGuest(account.uid);
+      if ((S.user.expiresAt || 0) <= Date.now()) { await gate.endGuest(true); return; }
+      gate.startGuestTimer();
+    }
+  }
+  catch (e) { console.error(e); toast(e.message || '讀取資料失敗'); }
   render();
 });

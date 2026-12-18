@@ -9,8 +9,15 @@ service cloud.firestore {
     function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
     function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
     function me() { return get(userPath(request.auth.uid)).data; }
-    function isApproved() { return signedIn() && exists(userPath(request.auth.uid)) && me().status == 'approved'; }
+    // 訪客（匿名登入）的文件 role == 'guest'，只能用到 expiresAt（建立後 1 小時），過期就當作沒有核可
+    function isApproved() {
+      return signedIn() && exists(userPath(request.auth.uid)) && me().status == 'approved'
+        && (me().role != 'guest' || me().expiresAt > request.time.toMillis());
+    }
+    // 正式成員：已核可、而且不是訪客（看考古題內容、上傳、寫評價都要正式成員）
+    function isMember() { return isApproved() && me().role != 'guest'; }
     function isAdmin() { return isApproved() && me().role == 'admin'; }
+    function isAnon() { return signedIn() && request.auth.token.firebase.sign_in_provider == 'anonymous'; }
     // 第一位管理員：這個 Gmail 第一次登入時可以直接建立管理員身分
     function isBootstrapAdmin() {
       return signedIn() && request.auth.token.email == 'aa0958568559@gmail.com' && request.auth.token.email_verified == true;
@@ -19,7 +26,7 @@ service cloud.firestore {
     function canSeeItem(d) {
       return isAdmin()
         || (signedIn() && d.uploaderUid == request.auth.uid)
-        || (isApproved() && d.status == 'approved' && (
+        || (isMember() && d.status == 'approved' && (
               d.share.mode == 'all'
               || (d.share.mode == 'years' && me().entryYear in d.share.years)
               || (d.share.mode == 'users' && request.auth.uid in d.share.users)));
@@ -34,25 +41,36 @@ service cloud.firestore {
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.onboarded == false
         && ((request.resource.data.status == 'pending' && request.resource.data.role == 'student')
-            || (isBootstrapAdmin() && request.resource.data.status == 'approved' && request.resource.data.role == 'admin'));
+            || (isBootstrapAdmin() && request.resource.data.status == 'approved' && request.resource.data.role == 'admin'))
+        // 訪客：匿名登入者建立自己的訪客文件，最多用 1 小時
+        || (isSelf(uid) && isAnon()
+          && request.resource.data.uid == uid
+          && request.resource.data.role == 'guest'
+          && request.resource.data.status == 'approved'
+          && request.resource.data.onboarded == false
+          && request.resource.data.expiresAt is int
+          && request.resource.data.expiresAt <= request.time.toMillis() + 3660000);
       // 本人可以改自己的資料，但不能改角色、Email；核可狀態只能從「未通過」改回「待核可」（重新申請）
       allow update: if isAdmin() || (isSelf(uid)
         && request.resource.data.role == resource.data.role
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.email == resource.data.email
+        && (resource.data.role != 'guest' || request.resource.data.expiresAt == resource.data.expiresAt)
         && (request.resource.data.status == resource.data.status
             || (resource.data.status == 'rejected' && request.resource.data.status == 'pending')));
-      allow delete: if false;
+      // 管理員可以刪除帳號；訪客可以刪除自己的訪客文件（時間到自動刪除）
+      allow delete: if isAdmin() || (isSelf(uid) && resource.data.role == 'guest');
 
-      // 個人的考試與作業事件
+      // 個人的考試與作業事件（訪客過期後也要能刪掉自己的）
       match /events/{id} {
         allow read, write: if isSelf(uid) && isApproved();
+        allow delete: if isAdmin() || (isSelf(uid) && get(userPath(uid)).data.role == 'guest');
       }
     }
 
     // 已核可使用者的公開名片（姓名、入學年度），分享名單用
     match /people/{uid} {
-      allow read: if isApproved();
+      allow read: if isMember();
       allow write: if isAdmin()
         || (isSelf(uid) && getAfter(userPath(uid)).data.status == 'approved');
     }
@@ -71,7 +89,7 @@ service cloud.firestore {
         || (signedIn() && resource.data.uploaderUid == request.auth.uid)
         || (isApproved() && resource.data.status == 'approved');
       // 上傳：一律是待審核，使用次數從 0 開始
-      allow create: if isAdmin() || (isApproved()
+      allow create: if isAdmin() || (isMember()
         && request.resource.data.uploaderUid == request.auth.uid
         && request.resource.data.status == 'pending'
         && request.resource.data.viewCount == 0);
@@ -86,7 +104,7 @@ service cloud.firestore {
       // 考卷每一頁的圖片：依分享範圍保護
       match /pages/{n} {
         allow read: if canSeeItem(get(examPath()).data);
-        allow create: if isAdmin() || (isApproved()
+        allow create: if isAdmin() || (isMember()
           && get(examPath()).data.uploaderUid == request.auth.uid
           && get(examPath()).data.status == 'pending');
         allow update, delete: if isAdmin();
@@ -95,7 +113,7 @@ service cloud.firestore {
       // 開啟過的人（計算不重複使用人數）；上傳者自己開不算
       match /views/{viewer} {
         allow read: if isAdmin() || isSelf(viewer);
-        allow create: if isSelf(viewer) && isApproved()
+        allow create: if isSelf(viewer) && isMember()
           && canSeeItem(get(examPath()).data)
           && get(examPath()).data.uploaderUid != viewer;
         allow update, delete: if false;
@@ -107,14 +125,14 @@ service cloud.firestore {
       allow read: if isAdmin()
         || (signedIn() && resource.data.uploaderUid == request.auth.uid)
         || (isApproved() && resource.data.status == 'approved');
-      allow create: if isApproved()
+      allow create: if isMember()
         && request.resource.data.uploaderUid == request.auth.uid
         && request.resource.data.status == 'pending';
       allow update, delete: if isAdmin();
 
       match /content/{docId} {
         allow read: if canSeeItem(get(/databases/$(database)/documents/notes/$(noteId)).data);
-        allow create: if isApproved()
+        allow create: if isMember()
           && getAfter(/databases/$(database)/documents/notes/$(noteId)).data.uploaderUid == request.auth.uid
           && getAfter(/databases/$(database)/documents/notes/$(noteId)).data.status == 'pending';
         allow update, delete: if isAdmin();
@@ -130,14 +148,14 @@ service cloud.firestore {
       allow get: if isAdmin()
         || (isApproved() && resource.data.status == 'approved')
         || (signedIn() && exists(ownerPath()) && get(ownerPath()).data.uid == request.auth.uid);
-      allow create: if isApproved()
+      allow create: if isMember()
         && request.resource.data.status == 'pending'
         && getAfter(ownerPath()).data.uid == request.auth.uid;
       allow update, delete: if isAdmin();
     }
     match /reviewOwners/{id} {
       allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
-      allow create: if isApproved()
+      allow create: if isMember()
         && request.resource.data.uid == request.auth.uid
         && !exists(/databases/$(database)/documents/reviews/$(id))
         && existsAfter(/databases/$(database)/documents/reviews/$(id));

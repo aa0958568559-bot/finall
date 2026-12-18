@@ -32,6 +32,40 @@ async function mustAdmin(u) {
   return v;
 }
 
+// 訪客：Firebase 匿名登入，只能用 1 小時，時間到自己的資料會被刪除
+export const GUEST_MS = 60 * 60 * 1000;
+const GUEST_ERR = '訪客不能使用這個功能。想看考古題、上傳或寫評價，請用中央大學學號申請帳號；有問題可以按右下角「回報問題」聯絡管理員。';
+async function mustMember(u) {
+  const v = await mustApproved(u);
+  if (v.role === 'guest') throw new Error(GUEST_ERR);
+  return v;
+}
+const guestYear = () => { const d = new Date(); return d.getFullYear() - 1911 - (d.getMonth() < 7 ? 2 : 1); };
+export async function createGuest(u) {
+  const data = {
+    interests: [], programs: [], completed: [], plan: [], unavailable: [], aiPrefs: { must: [], never: [], load: '適中' },
+    uid: u, email: '', name: '訪客', studentId: '', entryYear: guestYear(),
+    status: 'approved', role: 'guest', onboarded: false, createdAt: today(), expiresAt: Date.now() + GUEST_MS
+  };
+  await setDoc(doc(fs, 'users', u), data).catch(e => { throw PERM(e); });
+  ME = data;
+  return data;
+}
+async function wipeUser(uid) {
+  const ev = await getDocs(collection(fs, 'users', uid, 'events')).catch(() => null);
+  if (ev) await Promise.all(ev.docs.map(d => deleteDoc(d.ref).catch(() => {})));
+  await deleteDoc(doc(fs, 'users', uid));
+}
+export async function deleteGuest(u) { await wipeUser(u).catch(() => {}); ME = null; }
+// 管理員打開後台時順便清掉已過期的訪客資料（訪客自己關掉網頁時沒辦法自己刪）
+export async function adminCleanupGuests(u) {
+  await mustAdmin(u);
+  const all = list(await getDocs(query(collection(fs, 'users'), where('role', '==', 'guest'))));
+  const old = all.filter(x => (x.expiresAt || 0) < Date.now());
+  await Promise.all(old.map(x => wipeUser(x.id).catch(() => {})));
+  return old.length;
+}
+
 export function resetAll() { /* 正式版沒有模擬資料可重設 */ }
 
 // ---------- 使用者 ----------
@@ -73,7 +107,7 @@ export async function saveProfile(u, patch) {
 }
 
 export async function listApprovedUsers(u) {
-  await mustApproved(u);
+  if ((await mustApproved(u)).role === 'guest') return [];
   return (await getDocs(collection(fs, 'people'))).docs.map(d => ({ uid: d.id, ...d.data() }));
 }
 
@@ -120,7 +154,7 @@ async function visible(col, u) {
 export async function listExams(u) { return (await visible('exams', u)).items; }
 
 export async function getExamPages(u, examId) {
-  const v = await mustApproved(u);
+  const v = await mustMember(u);
   const s = await getDoc(doc(fs, 'exams', examId)).catch(() => null);
   if (!s || !s.exists() || !canSee({ ...s.data(), id: examId }, v)) throw new Error('沒有權限查看');
   const ex = s.data();
@@ -134,7 +168,7 @@ export async function getExamPages(u, examId) {
 
 // 同一人重複開啟只算一次（views/{uid} 存在就不再加）；自己的不計
 export async function recordView(u, examId) {
-  await mustApproved(u);
+  if ((await mustApproved(u)).role === 'guest') return 0;
   const ref = doc(fs, 'exams', examId);
   const s = await getDoc(ref);
   if (!s.exists()) return 0;
@@ -149,7 +183,7 @@ export async function recordView(u, examId) {
 }
 
 export async function addExam(u, meta, pages, noteText) {
-  await mustApproved(u);
+  await mustMember(u);
   const ref = doc(collection(fs, 'exams'));
   const exam = { ...meta, pageCount: pages.length, uploaderUid: u, status: 'pending', viewCount: 0, hasNotes: !!noteText, uploaded: true, createdAt: today() };
   await setDoc(ref, exam).catch(e => { throw PERM(e); });
@@ -161,6 +195,7 @@ export async function addExam(u, meta, pages, noteText) {
 
 // ---------- 學長姐重點：清單資訊在 notes，文字內容在 notes/{id}/content/main（依分享範圍保護） ----------
 async function withText(items) {
+  if (ME?.role === 'guest') return items.map(n => ({ ...n, text: '' }));
   return Promise.all(items.map(async n => {
     try { const c = await getDoc(doc(fs, 'notes', n.id, 'content', 'main')); return { ...n, text: c.exists() ? c.data().text : '' }; }
     catch { return { ...n, text: '' }; }
@@ -168,7 +203,7 @@ async function withText(items) {
 }
 export async function listNotes(u) { return withText((await visible('notes', u)).items); }
 export async function addNote(u, note) {
-  await mustApproved(u);
+  await mustMember(u);
   const { text, ...meta } = note;
   const ref = doc(collection(fs, 'notes'));
   const item = { ...meta, examId: meta.examId || null, uploaderUid: u, status: 'pending', createdAt: today() };
@@ -194,7 +229,7 @@ export async function listReviews(u) {
   return [...pub, ...extra.filter(Boolean)].map(r => ({ ...r, mine: mineSet.has(r.id) }));
 }
 export async function addReview(u, review) {
-  await mustApproved(u);
+  await mustMember(u);
   const ref = doc(collection(fs, 'reviews'));
   const b = writeBatch(fs);
   b.set(ref, { ...review, status: 'pending', createdAt: today() });

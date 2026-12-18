@@ -104,6 +104,14 @@
 - 需要的設定（已完成）：Google Cloud Console → zhongyang-dike → 憑證 → 「Web client (auto created by Google Service)」的「已授權的 JavaScript 來源」加入 `https://aa0958568559-bot.github.io`。換網址時要一起改。
 - 另外：LINE 內建瀏覽器會自動加 `openExternalBrowser=1` 改用手機瀏覽器；IG、FB 等內建瀏覽器在登入頁顯示提醒。
 
+## 訪客登入與踢出帳號（2026-12-18）
+
+- 登入頁「先用訪客身分看看（限 1 小時）」：Firebase 匿名登入（Console → Authentication 已啟用「匿名」），建立 `users/<uid>`，`role: 'guest'`、`status: 'approved'`、`expiresAt` = 建立時間 + 1 小時。
+- 訪客可用選課、課表、學分進度、AI；不能看考古題內容與重點、上傳、寫評價（`db.js` 的 `mustMember` 與規則的 `isMember()` 擋下）。可用「回報問題」聯絡管理員。
+- 時間到：前端 `gate.endGuest()` 刪除訪客的 events 與 users 文件，再刪掉匿名帳號。訪客關掉網頁沒刪到的，管理員打開管理後台時 `adminCleanupGuests` 會清掉。規則在 `isApproved()` 也檢查 `expiresAt`，過期就沒有權限。
+- 管理後台「使用者管理」每位學生旁有「踢出」：把 status 改成 `rejected`，對方馬上不能用，資料保留，重新申請會再通知管理員。
+- `firestore.rules` 已在 2026-12-18 發布到 Console。
+
 ## 管理員 Gmail 通知
 
 - 有人申請帳號、回報問題、上傳考古題或重點、寫課程評價時，網站呼叫 `js/services/notify.js` 的 `notifyAdmin()`，POST 到 Google Apps Script 網頁應用程式，用管理員的 Gmail 寄信（每小時上限 30 封）。

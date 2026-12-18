@@ -53,6 +53,25 @@ function mustApproved(viewerUid) {
   if (!v || v.status !== 'approved') throw new Error('尚未通過核可');
   return v;
 }
+export const GUEST_MS = 60 * 60 * 1000;
+function mustMember(viewerUid) {
+  const v = mustApproved(viewerUid);
+  if (v.role === 'guest') throw new Error('訪客不能使用這個功能。想看考古題、上傳或寫評價，請用中央大學學號申請帳號；有問題可以按右下角「回報問題」聯絡管理員。');
+  return v;
+}
+export async function createGuest(u) {
+  load();
+  DB.users[u] = { interests: [], programs: [], completed: [], plan: [], unavailable: [], aiPrefs: { must: [], never: [], load: '適中' },
+    uid: u, email: '', name: '訪客', studentId: '', entryYear: 114, status: 'approved', role: 'guest', onboarded: false, createdAt: new Date().toISOString().slice(0, 10), expiresAt: Date.now() + GUEST_MS };
+  persist(); return clone(DB.users[u]);
+}
+export async function deleteGuest(u) { load(); delete DB.users[u]; delete DB.events[u]; persist(); }
+export async function adminCleanupGuests(u) {
+  load(); mustAdmin(u);
+  const old = Object.values(DB.users).filter(x => x.role === 'guest' && (x.expiresAt || 0) < Date.now());
+  old.forEach(x => { delete DB.users[x.uid]; delete DB.events[x.uid]; }); persist();
+  return old.length;
+}
 function mustAdmin(viewerUid) {
   const v = mustApproved(viewerUid);
   if (v.role !== 'admin') throw new Error('沒有管理員權限');
@@ -86,7 +105,7 @@ export async function saveProfile(u, patch) {
 }
 
 export async function listApprovedUsers(u) {
-  load(); mustApproved(u); await wait();
+  load(); if (mustApproved(u).role === 'guest') return []; await wait();
   return Object.values(DB.users).filter(x => x.status === 'approved').map(x => ({ uid: x.uid, name: x.name, entryYear: x.entryYear }));
 }
 
@@ -117,7 +136,7 @@ export async function listExams(u) {
   return clone(DB.exams.filter(e => canSee(e, v)).map(({ views, ...e }) => e));
 }
 export async function getExamPages(u, examId) {
-  load(); const v = mustApproved(u);
+  load(); const v = mustMember(u);
   const ex = DB.exams.find(e => e.id === examId);
   if (!ex || !canSee(ex, v)) throw new Error('沒有權限查看');
   if (!ex.uploaded) {
@@ -139,7 +158,7 @@ export async function recordView(u, examId) {
   return ex.viewCount;
 }
 export async function addExam(u, meta, pages, noteText) {
-  load(); mustApproved(u); await wait(200);
+  load(); mustMember(u); await wait(200);
   const id = uid('x');
   for (let i = 0; i < pages.length; i++) await idbPut(`${id}:${i}`, pages[i]);
   const exam = { ...meta, id, pageCount: pages.length, uploaderUid: u, status: 'pending', viewCount: 0, views: [], hasNotes: !!noteText, uploaded: true, createdAt: today() };
@@ -152,7 +171,7 @@ export async function addExam(u, meta, pages, noteText) {
 // ---------- 學長姐重點 ----------
 export async function listNotes(u) { load(); const v = mustApproved(u); await wait(); return clone(DB.notes.filter(n => canSee(n, v))); }
 export async function addNote(u, note) {
-  load(); mustApproved(u); await wait();
+  load(); mustMember(u); await wait();
   const item = { ...note, id: uid('n'), uploaderUid: u, status: 'pending', createdAt: today() };
   DB.notes.push(item);
   persist();
@@ -166,7 +185,7 @@ export async function listReviews(u) {
     .map(r => ({ ...r, mine: DB.reviewOwners[r.id] === u })));
 }
 export async function addReview(u, review) {
-  load(); mustApproved(u); await wait();
+  load(); mustMember(u); await wait();
   const id = uid('r');
   DB.reviews.push({ ...review, id, status: 'pending', createdAt: today() });
   DB.reviewOwners[id] = u;   // 評價者身分另存，只有管理員看得到

@@ -17,6 +17,7 @@ const uid = () => S.account.uid;
 export async function preload(params) {
   const a = A();
   if (params.get('tab')) a.tab = params.get('tab');
+  await db.adminCleanupGuests(uid()).catch(() => 0);   // 順便刪掉已過期的訪客
   const [ov, users, pending, reports] = await Promise.all([db.adminOverview(uid()), db.adminListUsers(uid()), db.adminPending(uid()), db.adminListReports(uid())]);
   Object.assign(a, { ov, users, pending, reports });
 }
@@ -119,13 +120,15 @@ function reports() {
 }
 
 function users() {
-  const list = A().users.filter(u => u.status === 'approved');
+  const list = A().users.filter(u => u.status === 'approved' && u.role !== 'guest');
+  const guests = A().users.filter(u => u.role === 'guest').length;
   const admins = list.filter(u => u.role === 'admin').length;
   return `<div class="card">
+    <p class="small muted">共 ${list.length} 位使用者${guests ? `，另有 ${guests} 位訪客正在使用（1 小時後自動刪除）` : ''}。「踢出」會讓對方馬上不能使用網站，資料保留；對方重新申請時你會收到通知。</p>
     <p class="small muted">目前 ${admins} 位管理員。系統至少要保留 2 位管理員，只剩 2 位時無法移除任何一位的管理員身分；要卸任請用「移交我的權限」。</p>
     <ul class="list">${list.map(u => `<li class="list-item"><div class="grow"><b>${esc(u.name)}${u.uid === uid() ? '（我）' : ''}</b><div class="small muted">${u.entryYear} 級・${esc(u.studentId)}・${esc(u.email)}</div></div>
       <select class="input small-input" data-ad-role="${u.uid}" aria-label="${esc(u.name)} 的角色">${Object.entries(ROLE_LABEL).map(([k, l]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      ${u.uid !== uid() && u.role !== 'admin' ? `<button class="btn ghost small" data-action="ad-transfer" data-uid="${u.uid}">移交我的權限</button>` : ''}</li>`).join('')}</ul>
+      ${u.uid !== uid() && u.role !== 'admin' ? `<button class="btn ghost small" data-action="ad-transfer" data-uid="${u.uid}">移交我的權限</button><button class="btn ghost small danger-text" data-action="ad-kick" data-uid="${u.uid}">踢出</button>` : ''}</li>`).join('')}</ul>
   </div>`;
 }
 
@@ -207,6 +210,13 @@ export const actions = {
       toast(`已匯入 ${n} 筆示範資料`);
       await reload();
     } finally { el.disabled = false; el.textContent = label; }
+  },
+  async 'ad-kick'(el) {
+    const t = A().users.find(u => u.uid === el.dataset.uid);
+    if (!t || !confirm(`把「${t.name}」（${t.studentId}）踢出？對方會馬上不能使用網站。`)) return;
+    await db.adminSetStatus(uid(), t.uid, 'rejected');
+    toast(`已踢出 ${t.name}`);
+    await reload();
   },
   async 'ad-status'(el) {
     await db.adminSetStatus(uid(), el.dataset.uid, el.dataset.v);

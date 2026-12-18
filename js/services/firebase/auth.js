@@ -1,6 +1,6 @@
 // Firebase 版登入：Google 帳號（Firebase Authentication）
 import { app, SDK } from './app.js';
-const { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithCredential, signOut: fbSignOut } = await import(`${SDK}/firebase-auth.js`);
+const { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithCredential, signInAnonymously, deleteUser, signOut: fbSignOut } = await import(`${SDK}/firebase-auth.js`);
 
 const auth = getAuth(app);
 auth.languageCode = 'zh-TW';
@@ -8,7 +8,7 @@ auth.languageCode = 'zh-TW';
 export const isMock = false;
 export const accounts = () => [];
 
-const toAccount = u => (u ? { uid: u.uid, name: u.displayName || '', email: u.email || '', photo: u.photoURL || '' } : null);
+const toAccount = u => (u ? { uid: u.uid, name: u.isAnonymous ? '訪客' : (u.displayName || ''), email: u.email || '', photo: u.photoURL || '', guest: !!u.isAnonymous } : null);
 
 export function init(onChange) {
   onAuthStateChanged(auth, u => onChange(toAccount(u)));
@@ -76,3 +76,19 @@ export async function signIn() {
 export async function signOut() { await fbSignOut(auth); }
 
 export const currentAccount = () => toAccount(auth.currentUser);
+
+// 訪客登入（Firebase 匿名登入）
+export async function signInGuest() {
+  try { await signInAnonymously(auth); }
+  catch (e) {
+    if (e.code === 'auth/operation-not-allowed' || e.code === 'auth/admin-restricted-operation') throw new Error('訪客登入目前沒有開放，請聯絡管理員。');
+    if (e.code === 'auth/network-request-failed') throw new Error('網路連線不穩，請確認網路後再試一次。');
+    throw new Error('訪客登入失敗：' + (e.code || e.message));
+  }
+}
+// 訪客時間到：刪掉這個匿名帳號（刪不掉就登出）
+export async function deleteGuestAccount() {
+  const u = auth.currentUser;
+  if (u?.isAnonymous) { try { await deleteUser(u); return; } catch { /* 改用登出 */ } }
+  await fbSignOut(auth);
+}

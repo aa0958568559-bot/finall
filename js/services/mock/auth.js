@@ -29,3 +29,10 @@ export async function signOut() {
 }
 
 export const currentAccount = () => current;
+
+export async function signInGuest() {
+  current = { uid: 'guest-' + Date.now().toString(36), name: '訪客', email: '', guest: true };
+  try { localStorage.setItem(KEY, JSON.stringify(current)); } catch { /* 忽略 */ }
+  listener(current);
+}
+export async function deleteGuestAccount() { await signOut(); }
