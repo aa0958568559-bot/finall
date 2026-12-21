@@ -435,3 +435,19 @@ export async function adminImportSeed(u) {
   }
   return writes.length;
 }
+
+// ---------- 公告：所有登入者（含訪客）都看得到，只有管理員能發布與刪除 ----------
+export async function listAnnouncements() {
+  const s = await getDocs(collection(fs, 'announcements'));
+  return list(s).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.ts || 0) - (a.ts || 0));
+}
+export async function adminAddAnnouncement(u, a) {
+  const v = await mustAdmin(u);
+  const item = { title: a.title, body: a.body, pinned: !!a.pinned, author: v.name || '管理員', createdAt: today(), ts: Date.now() };
+  const ref = await addDoc(collection(fs, 'announcements'), item).catch(e => { throw PERM(e); });
+  return { ...item, id: ref.id };
+}
+export async function adminDeleteAnnouncement(u, id) {
+  await mustAdmin(u);
+  await deleteDoc(doc(fs, 'announcements', id)).catch(e => { throw PERM(e); });
+}

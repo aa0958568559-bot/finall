@@ -28,6 +28,7 @@ function parseHash() {
 }
 
 let renderSeq = 0;
+let annPopupDone = false;   // 有新公告時，登入後跳出一次
 let routeChangePending = true;
 async function render() {
   const seq = ++renderSeq;
@@ -66,6 +67,7 @@ async function render() {
   const y = window.scrollY;
   app.innerHTML = shell(path, content);
   applyAllFilters();
+  if (!annPopupDone) { annPopupDone = true; home.popupAnnouncements(); }
   window.scrollTo(0, core.keepScroll ? y : 0);
   core.keepScroll = true;
 }
@@ -263,6 +265,7 @@ auth.init(async account => {
   S.user = null; S.catalog = null; S.ui = {};
   if (!account) { render(); return; }
   app.innerHTML = '<div class="boot">載入你的資料…</div>';
+  annPopupDone = false;
   try {
     await loadUser();
     if (account.guest) {

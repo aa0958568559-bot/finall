@@ -171,6 +171,12 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // ---------- 公告：登入者（含訪客）都可讀，只有管理員可以發布、修改、刪除 ----------
+    match /announcements/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
     // ---------- AI 結果快取（必考清單、速記卡、快問快答） ----------
     match /aiCache/{courseId} {
       allow read, create, update: if isApproved();

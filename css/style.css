@@ -475,3 +475,8 @@ details.course-group > .course { margin-top: 10px; }
 .guest-bar { background: #FFF4E5; border: 1px solid #F2C98B; border-radius: 12px; padding: 8px 12px; margin-bottom: 10px; font-size: .85rem; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .guest-bar .btn { margin-left: auto; }
 .danger-text { color: #B4472E; }
+.ann-card { border-left: 4px solid var(--primary, #2F6F5E); }
+.ann-item { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.ann-item:last-child { border-bottom: 0; }
+.ann-item .small { margin-top: 4px; line-height: 1.6; }
+.ann-clip { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

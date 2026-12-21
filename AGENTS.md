@@ -112,6 +112,11 @@
 - 管理後台「使用者管理」每位學生旁有「踢出」：把 status 改成 `rejected`，對方馬上不能用，資料保留，重新申請會再通知管理員。
 - `firestore.rules` 已在 2026-12-18 發布到 Console。
 
+## 公告（2026-12-21）
+
+- Firestore `announcements/{id}`：`{title, body, pinned, author, createdAt, ts}`。登入者（含訪客）可讀，只有管理員可寫；規則已發布。
+- 管理後台「公告」分頁發布與刪除；首頁顯示公告卡片；有新公告時（比對瀏覽器 localStorage `dike-ann-seen`）登入後跳出一次。
+
 ## 管理員 Gmail 通知
 
 - 有人申請帳號、回報問題、上傳考古題或重點、寫課程評價時，網站呼叫 `js/services/notify.js` 的 `notifyAdmin()`，POST 到 Google Apps Script 網頁應用程式，用管理員的 Gmail 寄信（每小時上限 30 封）。

@@ -1,6 +1,6 @@
 // 首頁：依模式切換（F08、F10、F11、F15）
 import { S, saveUser, offeringsOf, courseName } from '../state.js';
-import { esc, progressBar, empty } from '../ui.js';
+import { esc, progressBar, empty, openModal, closeModal, modalHead } from '../ui.js';
 import { graduationProgress, programProgress, sumCredits } from '../logic/credits.js';
 import { toMin, daysUntil, whenText, feedbackDue, offeringOf, eventOccurrences, ymd, parseYmd } from '../logic/schedule.js';
 import { core } from '../core.js';
@@ -22,6 +22,30 @@ function progressCard() {
   </div>`;
 }
 
+// ---------- 公告 ----------
+const SEEN_KEY = 'dike-ann-seen';
+const seenTs = () => { try { return Number(localStorage.getItem(SEEN_KEY)) || 0; } catch { return 0; } };
+const markSeen = () => { try { localStorage.setItem(SEEN_KEY, String(Math.max(0, ...S.announcements.map(a => a.ts || 0)))); } catch { /* 忽略 */ } };
+const annBody = t => esc(t).replace(/\n/g, '<br>');
+const annItem = (a, full) => `<div class="ann-item">
+  <div class="row between"><b>${a.pinned ? '📌 ' : ''}${esc(a.title)}</b><span class="small muted">${esc(a.createdAt || '')}</span></div>
+  <div class="small ${full ? '' : 'ann-clip'}">${annBody(a.body)}</div></div>`;
+function announcementCard() {
+  const list = S.announcements || [];
+  if (!list.length) return '';
+  const fresh = list.filter(a => (a.ts || 0) > seenTs()).length;
+  return `<div class="card ann-card">
+    <div class="card-head"><h2>📢 公告${fresh ? ` <span class="badge">${fresh} 則新的</span>` : ''}</h2>${list.length > 2 || list.some(a => (a.body || '').length > 80) ? '<button class="btn ghost small" data-action="ann-all">看全部</button>' : ''}</div>
+    ${list.slice(0, 2).map(a => annItem(a, false)).join('')}
+  </div>`;
+}
+// 有新公告時，打開網站先跳出來一次
+export function popupAnnouncements() {
+  const fresh = (S.announcements || []).filter(a => (a.ts || 0) > seenTs());
+  if (!fresh.length) return;
+  openModal(`${modalHead('📢 新公告')}${fresh.map(a => annItem(a, true)).join('')}<button class="btn block" style="margin-top:12px" data-action="ann-ok">知道了</button>`);
+}
+
 function feedbackCard() {
   const p = S.user;
   return `<div class="card hero span-2">
@@ -41,6 +65,7 @@ export function render() {
     const credits = sumCredits(p.plan || [], S.courseMap);
     return `
       <div class="page-head"><div><div class="hello">${hi}，${esc(p.name)}！</div><p class="muted">${esc(p.semester)} 學期的選課開始了，一起把課排好吧</p></div></div>
+      ${announcementCard()}
       <div class="mascot-tip home-tip"><span aria-hidden="true">🐼</span><span>熊貓和小海龜陪你慢慢排課，先完成必修就很棒了。</span><span aria-hidden="true">🐢</span></div>
       <div class="grid grid-2">
         <div class="card hero">
@@ -69,6 +94,7 @@ export function render() {
 
   return `
     <div class="page-head"><div><div class="hello">${hi}，${esc(p.name)}！${todays.length ? `今天有 ${todays.length} 堂課` : '今天沒有課'}</div><p class="muted">${esc(p.semester)} 學期中・加油，你一定可以順順的</p></div></div>
+    ${announcementCard()}
     <div class="mascot-tip home-tip"><span aria-hidden="true">🐢</span><span>今天也照自己的步調來；小海龜和熊貓都在幫你加油。</span><span aria-hidden="true">🐼</span></div>
     <div class="grid grid-2">
       ${feedbackDue(p) ? feedbackCard() : ''}
@@ -90,5 +116,7 @@ export function render() {
 }
 
 export const actions = {
+  'ann-all'() { openModal(`${modalHead('📢 全部公告')}${(S.announcements || []).map(a => annItem(a, true)).join('')}`); markSeen(); },
+  'ann-ok'() { markSeen(); closeModal(); core.render(); },
   async 'feedback-later'() { await saveUser({ feedbackDismissed: S.user.semester }); core.render(); }
 };

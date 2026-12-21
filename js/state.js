@@ -14,6 +14,7 @@ export const S = {
   exams: [],
   notes: [],
   people: [],          // 已核可使用者（分享名單用）
+  announcements: [],   // 管理員發布的公告
   ui: {}               // 各頁面暫存的畫面狀態
 };
 
@@ -24,10 +25,11 @@ export async function loadUser() {
 
 export async function loadData() {
   const uid = S.account.uid;
-  const [catalog, events, reviews, exams, notes, people] = await Promise.all([
-    db.getCatalog(), db.listEvents(uid), db.listReviews(uid), db.listExams(uid), db.listNotes(uid), db.listApprovedUsers(uid)
+  const [catalog, events, reviews, exams, notes, people, announcements] = await Promise.all([
+    db.getCatalog(), db.listEvents(uid), db.listReviews(uid), db.listExams(uid), db.listNotes(uid), db.listApprovedUsers(uid),
+    db.listAnnouncements().catch(() => [])
   ]);
-  Object.assign(S, { catalog, events, reviews, exams, notes, people });
+  Object.assign(S, { catalog, events, reviews, exams, notes, people, announcements });
   applyCustomCourses();
 }
 

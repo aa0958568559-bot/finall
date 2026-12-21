@@ -316,3 +316,12 @@ export async function adminImportExams(u, manifest, readPage, onProgress = () =>
   }
   return st;
 }
+
+// ---------- 公告 ----------
+export async function listAnnouncements() { load(); await wait(); return clone((DB.announcements || []).slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.ts - a.ts)); }
+export async function adminAddAnnouncement(u, a) {
+  load(); const v = mustAdmin(u);
+  const item = { id: 'an-' + Date.now().toString(36), title: a.title, body: a.body, pinned: !!a.pinned, author: v.name || '管理員', createdAt: new Date().toISOString().slice(0, 10), ts: Date.now() };
+  (DB.announcements ||= []).push(item); persist(); return clone(item);
+}
+export async function adminDeleteAnnouncement(u, id) { load(); mustAdmin(u); DB.announcements = (DB.announcements || []).filter(x => x.id !== id); persist(); }

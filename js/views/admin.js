@@ -9,7 +9,7 @@ import { shareText, ROLE_LABEL, REPORT_STATUS } from '../logic/share.js';
 import { core } from '../core.js';
 import { readZip } from '../logic/zip.js';
 
-const TABS = [['overview', '總覽'], ['apply', '註冊申請'], ['content', '內容審核'], ['data', '官方資料'], ['reports', '問題回報'], ['users', '使用者管理']];
+const TABS = [['overview', '總覽'], ['apply', '註冊申請'], ['content', '內容審核'], ['data', '官方資料'], ['reports', '問題回報'], ['users', '使用者管理'], ['news', '公告']];
 const PAGE_LABELS = { home: '首頁', select: '選課助手', ai: 'AI 選課', timetable: '我的課表', exams: '考古題庫', progress: '學分進度', me: '我的', admin: '管理後台' };
 const A = () => S.ui.admin || (S.ui.admin = { tab: 'overview', sem: selectSemester() });
 const uid = () => S.account.uid;
@@ -27,8 +27,30 @@ const userName = id => A().users.find(u => u.uid === id)?.name || '（未知）'
 export function render() {
   const a = A();
   const tabs = `<div class="tabs admin-tabs">${TABS.map(([k, l]) => `<a class="tab ${a.tab === k ? 'on' : ''}" href="#/admin?tab=${k}">${l}${k === 'apply' && a.ov.pendingUsers ? ` <span class="badge">${a.ov.pendingUsers}</span>` : ''}${k === 'content' && a.ov.pendingContent ? ` <span class="badge">${a.ov.pendingContent}</span>` : ''}${k === 'reports' && a.ov.openReports ? ` <span class="badge">${a.ov.openReports}</span>` : ''}</a>`).join('')}</div>`;
-  const body = { overview, apply, content, data, reports, users }[a.tab]();
+  const body = ({ overview, apply, content, data, reports, users, news }[a.tab] || overview)();
   return `<div class="page-head"><div><h1>管理後台</h1><p class="muted">只有管理員看得到這一頁</p></div></div>${tabs}${body}`;
+}
+
+// ---------- 公告 ----------
+function news() {
+  const list = S.announcements || [];
+  return `<div class="card">
+    <h2>發布新公告</h2>
+    <p class="small muted">發布後所有人（包括訪客）都會在首頁看到；有新公告時，大家打開網站會先跳出來一次。</p>
+    <form data-form="ad-news">
+      <div class="field"><label>標題</label><input name="title" class="input" required maxlength="60" placeholder="例如：期末考週考古題更新"></div>
+      <div class="field"><label>內容</label><textarea name="body" class="input" rows="5" required maxlength="2000" placeholder="可以分段，按 Enter 換行"></textarea></div>
+      <label class="row small check"><input type="checkbox" name="pinned"> 置頂（一直排在最上面）</label>
+      <button class="btn" style="margin-top:10px">發布公告</button>
+    </form>
+  </div>
+  <div class="card">
+    <h2>已發布的公告（${list.length}）</h2>
+    ${list.length ? list.map(n => `<div class="ann-item">
+      <div class="row between"><b>${n.pinned ? '📌 ' : ''}${esc(n.title)}</b><button class="btn ghost small danger-text" data-action="ad-news-del" data-id="${n.id}">刪除</button></div>
+      <div class="small muted">${esc(n.createdAt || '')}・${esc(n.author || '')}</div>
+      <div class="small">${esc(n.body).replace(/\n/g, '<br>')}</div></div>`).join('') : '<p class="muted small">還沒有公告。</p>'}
+  </div>`;
 }
 
 function overview() {
@@ -211,6 +233,13 @@ export const actions = {
       await reload();
     } finally { el.disabled = false; el.textContent = label; }
   },
+  async 'ad-news-del'(el) {
+    const n = (S.announcements || []).find(x => x.id === el.dataset.id);
+    if (!n || !confirm(`刪除公告「${n.title}」？刪除後大家都看不到了。`)) return;
+    await db.adminDeleteAnnouncement(uid(), n.id);
+    S.announcements = await db.listAnnouncements().catch(() => []);
+    toast('已刪除公告'); core.render();
+  },
   async 'ad-kick'(el) {
     const t = A().users.find(u => u.uid === el.dataset.uid);
     if (!t || !confirm(`把「${t.name}」（${t.studentId}）踢出？對方會馬上不能使用網站。`)) return;
@@ -255,6 +284,14 @@ export const actions = {
 };
 
 export const forms = {
+  async 'ad-news'(fd) {
+    const title = fd.get('title').trim(), body = fd.get('body').trim();
+    if (!title || !body) { toast('請填標題和內容'); return; }
+    await db.adminAddAnnouncement(uid(), { title, body, pinned: fd.get('pinned') === 'on' });
+    S.announcements = await db.listAnnouncements().catch(() => []);
+    try { localStorage.setItem('dike-ann-seen', String(Date.now())); } catch { /* 自己發的不用再跳出 */ }
+    toast('公告已發布'); core.render();
+  },
   async 'ad-course'(fd, form) {
     const id = form.dataset.id || fd.get('id').trim();
     if (!form.dataset.id && S.courseMap[id]) { toast('課程代碼已存在'); return; }
