@@ -383,6 +383,10 @@ export async function adminImportExams(u, manifest, readPage, onProgress = () =>
     try {
       const old = await getDoc(ref);
       if (old.exists() && old.data().complete && old.data().pageCount === m.pages.length) { st.skipped++; onProgress(++done, list.length, st); continue; }
+      // 代號撞到別批已匯入的另一份考卷（課程或標題不同）：不覆蓋，記在失敗清單
+      if (old.exists() && old.data().complete && (old.data().courseId !== m.courseId || (old.data().title || '') !== (m.title || ''))) {
+        st.failed.push(m.key + '（代號和已匯入的另一份重複，未覆蓋）'); onProgress(++done, list.length, st); continue;
+      }
       await setDoc(ref, {
         courseId: m.courseId, year: m.year ?? null, teacher: m.teacher || '', examType: m.examType, title: m.title || '',
         share: { mode: 'all' }, pageCount: m.pages.length, uploaderUid: u, status: 'approved', viewCount: old.exists() ? (old.data().viewCount || 0) : 0,
@@ -394,6 +398,8 @@ export async function adminImportExams(u, manifest, readPage, onProgress = () =>
         const data = supabaseReady() ? { n: i, url: await uploadPage('batch', id, i, image, await idToken()) } : { n: i, image };
         await setDoc(doc(fs, 'exams', id, 'pages', String(i)), data);
       }
+      const extra = await getDocs(collection(fs, 'exams', id, 'pages'));
+      for (const d of extra.docs) if (Number(d.id) >= m.pages.length) await deleteDoc(d.ref);
       await setDoc(ref, { complete: true }, { merge: true });
       await deleteDoc(doc(fs, 'aiCache', m.courseId)).catch(() => {});
       st.added++;

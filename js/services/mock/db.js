@@ -306,6 +306,7 @@ export async function adminImportExams(u, manifest, readPage, onProgress = () =>
     const id = 'batch-' + m.key;
     const old = DB.exams.find(e => e.id === id);
     if (old && old.complete && old.pageCount === m.pages.length) { st.skipped++; onProgress(++done, manifest.exams.length, st); continue; }
+    if (old && old.complete && (old.courseId !== m.courseId || (old.title || '') !== (m.title || ''))) { st.failed.push(m.key + '（代號和已匯入的另一份重複，未覆蓋）'); onProgress(++done, manifest.exams.length, st); continue; }
     try {
       for (let i = 0; i < m.pages.length; i++) await idbPut(`${id}:${i}`, await readPage(m.pages[i]));
       DB.exams = DB.exams.filter(e => e.id !== id);
