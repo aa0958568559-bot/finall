@@ -154,3 +154,4 @@
 - 批次匯入（`adminImportExams`）在 Supabase 設定好時：圖片上傳 Supabase，Firestore `exams/{id}/pages/{n}` 只存 `{n, url}`；`getExamPages` 會回傳 `image || url`。舊資料不變。使用者自己上傳的考卷目前仍存 Firestore。
 - 防止免費專案一週沒活動被暫停：`main.js` 一載入就 `keepAlive()` 查一次 `public.keepalive` 資料表（anon 可讀）；另有 GitHub Actions `.github/workflows/supabase-keepalive.yml` 每 3 天查一次。
 - 第八批考古題（74 份、313 頁，已去重、遮姓名學號）放在使用者電腦 `網頁資料庫\考古題_第八批壓縮檔\`。「地震機率預報.zip」（學生報告，檔名有姓名學號）尚未處理。
+- 2026-12-22 事故紀錄：第八批原本用 h001–h074 當代號，和第四批撞號，匯入時覆蓋了第四批 61 份。已用第四批原始圖片重新匯入修復，並逐份核對過；第八批改用 `p8-001`～`p8-074`。之後新批次的代號前綴不要和已用過的重複（已用：f、g、h、i、j、k、p8-）。批次匯入現在遇到代號相同但課程或標題不同的考卷會跳過，不會覆蓋。
