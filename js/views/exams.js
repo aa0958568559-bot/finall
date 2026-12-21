@@ -236,6 +236,7 @@ function shrink(src) {
       res(c.toDataURL('image/jpeg', 0.7));
     };
     im.onerror = () => res(src);
+    if (/^https?:/.test(src)) im.crossOrigin = 'anonymous';   // Supabase 的圖片要這樣才能畫到 canvas 再轉檔
     im.src = src;
   });
 }

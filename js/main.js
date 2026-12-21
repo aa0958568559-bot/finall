@@ -1,5 +1,7 @@
 // 主程式：路由、版面外框、事件分派
 import { notifyAdmin } from './services/notify.js';
+import { keepAlive } from './services/supabase.js';
+keepAlive();   // 每次有人打開網站（包括登入頁）都去查一下 Supabase，免費專案就不會因為一週沒動靜被暫停
 import { auth, db } from './services/index.js';
 import { S, loadUser, loadData, isAdmin } from './state.js';
 import { esc, toast, openModal, closeModal, modalHead, icon, applyFilter, applyAllFilters } from './ui.js';

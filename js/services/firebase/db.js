@@ -5,10 +5,13 @@ import { app, SDK, BOOTSTRAP_ADMINS } from './app.js';
 import { canSee } from '../../logic/share.js';
 import { buildSeed, sampleExamPage } from '../mock/seed.js';
 import { buildOfficial } from '../data/official.js';
+import { supabaseReady, uploadPage } from '../supabase.js';
 const {
   getFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, addDoc,
   query, where, writeBatch, increment
 } = await import(`${SDK}/firebase-firestore.js`);
+const { getAuth } = await import(`${SDK}/firebase-auth.js`);
+const idToken = () => getAuth(app).currentUser.getIdToken();
 
 const fs = getFirestore(app);
 const today = () => new Date().toISOString().slice(0, 10);
@@ -163,7 +166,7 @@ export async function getExamPages(u, examId) {
     return Array.from({ length: ex.pageCount }, (_, i) => sampleExamPage(ex, c.exists() ? c.data().name : '', i));
   }
   const pages = await getDocs(collection(fs, 'exams', examId, 'pages')).catch(e => { throw PERM(e); });
-  return pages.docs.map(d => d.data()).sort((a, b) => a.n - b.n).map(p => p.image);
+  return pages.docs.map(d => d.data()).sort((a, b) => a.n - b.n).map(p => p.image || p.url);
 }
 
 // 同一人重複開啟只算一次（views/{uid} 存在就不再加）；自己的不計
@@ -386,7 +389,10 @@ export async function adminImportExams(u, manifest, readPage, onProgress = () =>
         hasNotes: false, uploaded: true, source: 'batch', complete: false, createdAt: old.exists() ? (old.data().createdAt || today()) : today()
       }).catch(e => { throw PERM(e); });
       for (let i = 0; i < m.pages.length; i++) {
-        await setDoc(doc(fs, 'exams', id, 'pages', String(i)), { n: i, image: await readPage(m.pages[i]) });
+        const image = await readPage(m.pages[i]);
+        // Supabase 設定好時，圖片放 Supabase，Firestore 只存網址（省 Firebase 1 GB 空間）
+        const data = supabaseReady() ? { n: i, url: await uploadPage('batch', id, i, image, await idToken()) } : { n: i, image };
+        await setDoc(doc(fs, 'exams', id, 'pages', String(i)), data);
       }
       await setDoc(ref, { complete: true }, { merge: true });
       await deleteDoc(doc(fs, 'aiCache', m.courseId)).catch(() => {});
