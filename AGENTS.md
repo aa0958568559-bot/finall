@@ -145,3 +145,12 @@
    - 去除重複。
    - 打包成 `manifest.json` 加圖片的 zip，每個 zip 不超過 23MB。
    - 學年度的算法：上學期在 1 月考的試，學年度 = 西元年 − 1912。
+
+## Supabase 圖片存放（2026-12-21）
+- Firebase 免費 1 GB 快滿（約 940 MB），所以新的考古題圖片改放 Supabase（免費 1 GB 儲存空間，不用綁卡）。
+- 專案：組織 `zhongyang-dike`，專案 `dike-exams`（東京），網址 `https://ktackuttfkuhnefdkjtv.supabase.co`；使用者用 GitHub 帳號登入 Supabase。
+- 設定在 `js/services/supabase.js`：公開金鑰（publishable）、儲存桶 `exam-pages`（公開讀取，路徑含隨機亂碼，沒有列出檔案的權限）。
+- 上傳權限：Supabase「Third-Party Auth」已連 Firebase 專案 `zhongyang-dike`；`storage.objects` 的 insert 規則只允許 iss 是本專案、email 是管理員 Gmail 的 Firebase 憑證。
+- 批次匯入（`adminImportExams`）在 Supabase 設定好時：圖片上傳 Supabase，Firestore `exams/{id}/pages/{n}` 只存 `{n, url}`；`getExamPages` 會回傳 `image || url`。舊資料不變。使用者自己上傳的考卷目前仍存 Firestore。
+- 防止免費專案一週沒活動被暫停：`main.js` 一載入就 `keepAlive()` 查一次 `public.keepalive` 資料表（anon 可讀）；另有 GitHub Actions `.github/workflows/supabase-keepalive.yml` 每 3 天查一次。
+- 第八批考古題（74 份、313 頁，已去重、遮姓名學號）放在使用者電腦 `網頁資料庫\考古題_第八批壓縮檔\`。「地震機率預報.zip」（學生報告，檔名有姓名學號）尚未處理。

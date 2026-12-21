@@ -2,8 +2,8 @@
 // 圖片放在公開的 exam-pages 儲存桶，路徑裡有一段隨機亂碼，只有拿得到 Firestore 頁面資料（核可成員）的人才知道網址。
 // 上傳要帶 Firebase 的登入憑證（Supabase 已設定信任本網站的 Firebase 專案）。
 export const SUPABASE = {
-  url: '',          // 例如 https://xxxx.supabase.co（設定好 Supabase 專案後填入）
-  anonKey: '',      // Publishable（anon）金鑰，公開值
+  url: 'https://ktackuttfkuhnefdkjtv.supabase.co',
+  anonKey: 'sb_publishable_wW3k0XJxwt1lXnOJPGIr0g_au8c4xMc',   // 公開金鑰（publishable），可以放在網頁裡
   bucket: 'exam-pages'
 };
 export const supabaseReady = () => !!(SUPABASE.url && SUPABASE.anonKey);
