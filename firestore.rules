@@ -178,6 +178,18 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // ---------- 使用情形：本人只能累加自己的紀錄，只有管理員看得到 ----------
+    match /usage/{uid} {
+      allow read: if isAdmin() || isSelf(uid);
+      allow create, update: if isSelf(uid) && isMember()
+        && request.resource.data.keys().hasOnly(['uid', 'minutes', 'exams', 'last', 'name', 'entryYear', 'lastExam', 'd'])
+        && request.resource.data.minutes is number && request.resource.data.exams is number
+        && (resource == null || (request.resource.data.minutes >= resource.data.minutes
+            && request.resource.data.minutes <= resource.data.minutes + 30
+            && request.resource.data.exams >= resource.data.exams));
+      allow delete: if isAdmin();
+    }
+
     // ---------- 公告：登入者（含訪客）都可讀，只有管理員可以發布、修改、刪除 ----------
     match /announcements/{id} {
       allow read: if signedIn();

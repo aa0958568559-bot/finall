@@ -327,3 +327,17 @@ export async function adminAddAnnouncement(u, a) {
   (DB.announcements ||= []).push(item); persist(); return clone(item);
 }
 export async function adminDeleteAnnouncement(u, id) { load(); mustAdmin(u); DB.announcements = (DB.announcements || []).filter(x => x.id !== id); persist(); }
+
+// ---------- 使用情形 ----------
+export async function addUsage(u, { minutes = 0, exams = 0, examTitle = '' }) {
+  load();
+  const v = DB.users[u];
+  if (!v || v.status !== 'approved' || v.role === 'guest' || (!minutes && !exams)) return;
+  const d = new Date(); const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const r = ((DB.usage ||= {})[u] ||= { uid: u, minutes: 0, exams: 0, d: {} });
+  Object.assign(r, { minutes: r.minutes + minutes, exams: r.exams + exams, last: Date.now(), name: v.name, entryYear: v.entryYear });
+  if (examTitle) r.lastExam = examTitle;
+  const t = (r.d[day] ||= { m: 0, e: 0 }); t.m += minutes; t.e += exams;
+  persist();
+}
+export async function adminListUsage(u) { load(); mustAdmin(u); await wait(); return clone(Object.values(DB.usage || {})); }

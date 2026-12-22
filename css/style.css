@@ -528,3 +528,13 @@ html[data-theme="dark"] img, html[data-theme="dark"] video, html[data-theme="dar
 /* 勾選項目：方框和文字對齊，長文字換行也不會跑版 */
 label.check { display: flex; align-items: flex-start; gap: 8px; flex-wrap: nowrap; }
 label.check input { flex: none; margin-top: 4px; }
+
+/* 管理後台：使用情形 */
+.usage-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
+.usage-sum div { background: var(--primary-soft, #FDEBD9); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; }
+.usage-sum b { font-size: 1.3rem; }
+.usage-sum span { font-size: .8rem; color: var(--muted); }
+.usage-list .idle { opacity: .55; }
+.spark { display: flex; align-items: flex-end; gap: 2px; width: 98px; height: 34px; flex: none; }
+.spark i { flex: 1; background: var(--primary); border-radius: 2px 2px 0 0; min-height: 1px; }
+@media (max-width: 760px) { .usage-sum { grid-template-columns: 1fr; } }

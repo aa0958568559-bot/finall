@@ -10,7 +10,7 @@ import { core } from '../core.js';
 import { readZip } from '../logic/zip.js';
 import { parseOfferingLines } from '../logic/offeringParse.js';
 
-const TABS = [['overview', '總覽'], ['apply', '註冊申請'], ['content', '內容審核'], ['data', '官方資料'], ['reports', '問題回報'], ['users', '使用者管理'], ['news', '公告']];
+const TABS = [['overview', '總覽'], ['apply', '註冊申請'], ['content', '內容審核'], ['data', '官方資料'], ['reports', '問題回報'], ['users', '使用者管理'], ['usage', '使用情形'], ['news', '公告']];
 const PAGE_LABELS = { home: '首頁', select: '選課助手', ai: 'AI 選課', timetable: '我的課表', exams: '考古題庫', progress: '學分進度', me: '我的', admin: '管理後台' };
 const A = () => S.ui.admin || (S.ui.admin = { tab: 'overview', sem: selectSemester() });
 const uid = () => S.account.uid;
@@ -21,6 +21,7 @@ export async function preload(params) {
   await db.adminCleanupGuests(uid()).catch(() => 0);   // 順便刪掉已過期的訪客
   const [ov, users, pending, reports] = await Promise.all([db.adminOverview(uid()), db.adminListUsers(uid()), db.adminPending(uid()), db.adminListReports(uid())]);
   Object.assign(a, { ov, users, pending, reports });
+  if (a.tab === 'usage') a.usage = await db.adminListUsage(uid()).catch(() => []);
 }
 
 const userName = id => A().users.find(u => u.uid === id)?.name || '（未知）';
@@ -28,7 +29,7 @@ const userName = id => A().users.find(u => u.uid === id)?.name || '（未知）'
 export function render() {
   const a = A();
   const tabs = `<div class="tabs admin-tabs">${TABS.map(([k, l]) => `<a class="tab ${a.tab === k ? 'on' : ''}" href="#/admin?tab=${k}">${l}${k === 'apply' && a.ov.pendingUsers ? ` <span class="badge">${a.ov.pendingUsers}</span>` : ''}${k === 'content' && a.ov.pendingContent ? ` <span class="badge">${a.ov.pendingContent}</span>` : ''}${k === 'reports' && a.ov.openReports ? ` <span class="badge">${a.ov.openReports}</span>` : ''}</a>`).join('')}</div>`;
-  const body = ({ overview, apply, content, data, reports, users, news }[a.tab] || overview)();
+  const body = ({ overview, apply, content, data, reports, users, usage, news }[a.tab] || overview)();
   return `<div class="page-head"><div><h1>管理後台</h1><p class="muted">只有管理員看得到這一頁</p></div></div>${tabs}${body}`;
 }
 
@@ -149,6 +150,45 @@ function reports() {
   </li>`).join('')}</ul>` : empty('目前沒有回報')}</div>`;
 }
 
+// ---------- 使用情形 ----------
+const dayKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const lastDays = n => Array.from({ length: n }, (_, i) => dayKey(new Date(Date.now() - (n - 1 - i) * 864e5)));
+const hm = m => m >= 60 ? `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ''}` : `${m} 分`;
+const ago = ms => {
+  if (!ms) return '從未使用';
+  const m = Math.floor((Date.now() - ms) / 60000);
+  return m < 5 ? '剛剛' : m < 60 ? `${m} 分鐘前` : m < 1440 ? `${Math.floor(m / 60)} 小時前` : `${Math.floor(m / 1440)} 天前`;
+};
+function usage() {
+  const a = A(); const n = a.usageDays || 7; const days = lastDays(n); const spark = lastDays(14);
+  const people = a.users.filter(u => u.status === 'approved' && u.role !== 'guest');
+  const recs = new Map((a.usage || []).map(r => [r.uid, r]));
+  const rows = people.map(u => {
+    const r = recs.get(u.uid) || {}; const d = r.d || {};
+    const m = days.reduce((s, k) => s + (d[k]?.m || 0), 0), e = days.reduce((s, k) => s + (d[k]?.e || 0), 0);
+    const activeDays = days.filter(k => d[k]?.m || d[k]?.e).length;
+    return { u, r, m, e, activeDays, bars: spark.map(k => d[k]?.m || 0) };
+  }).sort((x, y) => y.m - x.m || y.e - x.e || (y.r.last || 0) - (x.r.last || 0));
+  const act = rows.filter(x => x.m || x.e);
+  const tot = act.reduce((s, x) => s + x.m, 0), totE = act.reduce((s, x) => s + x.e, 0);
+  const max = Math.max(1, ...rows.flatMap(x => x.bars));
+  return `<div class="card">
+    <div class="row between"><p class="small muted" style="margin:0">從 2026/12/23 開始記錄。畫面開著、而且 5 分鐘內有操作才算使用時間；訪客不記錄。只有管理員看得到。</p>
+      <div class="seg" role="group" aria-label="期間">${[7, 30].map(k => `<button class="${n === k ? 'on' : ''}" data-action="ad-usage-days" data-v="${k}" aria-pressed="${n === k}">最近 ${k} 天</button>`).join('')}</div></div>
+    <div class="usage-sum">
+      <div><b>${act.length}</b><span>位有使用（共 ${people.length} 位）</span></div>
+      <div><b>${hm(tot)}</b><span>總使用時間</span></div>
+      <div><b>${totE}</b><span>次開啟考古題</span></div>
+    </div>
+    <ul class="list usage-list">${rows.map(({ u, r, m, e, activeDays, bars }) => `<li class="list-item ${m || e ? '' : 'idle'}">
+      <div class="grow"><b>${esc(u.name || '（未填姓名）')}</b> <span class="small muted">${esc(u.studentId || '')}${u.entryYear ? `・${u.entryYear} 級` : ''}</span>
+        <div class="small">${m || e ? `使用 ${hm(m)}・看考古題 ${e} 次・${activeDays} 天有來` : '這段期間沒有使用'}</div>
+        <div class="small muted">累計 ${hm(r.minutes || 0)}・考古題 ${r.exams || 0} 次・最後使用：${ago(r.last)}${r.lastExam ? `・最近看：${esc(r.lastExam)}` : ''}</div></div>
+      <div class="spark" title="最近 14 天每天的使用分鐘" aria-label="最近 14 天使用分鐘：${bars.join('、')}">${bars.map(v => `<i style="height:${v ? Math.max(8, Math.round(v / max * 100)) : 2}%"></i>`).join('')}</div>
+    </li>`).join('')}</ul>
+  </div>`;
+}
+
 function users() {
   const list = A().users.filter(u => u.status === 'approved' && u.role !== 'guest');
   const guests = A().users.filter(u => u.role === 'guest').length;
@@ -220,6 +260,7 @@ function gradEdit(y) {
 async function reload() { await preload(new URLSearchParams()); await refresh.catalog(); await refresh.exams(); await refresh.reviews(); core.render(); }
 
 export const actions = {
+  'ad-usage-days'(el) { A().usageDays = Number(el.dataset.v); core.render(); },
   async 'ad-paste-apply'(el) {
     const { sem, rows } = A().paste || {};
     const ok = (rows || []).filter(r => !r.error);

@@ -8,6 +8,7 @@ import { EXAM_TYPES, semYear } from '../logic/schedule.js';
 import { shareText, STATUS_LABEL } from '../logic/share.js';
 import { fileToPages } from '../logic/media.js';
 import { core } from '../core.js';
+import { examOpened } from '../services/usage.js';
 
 const st = () => S.ui.ex || (S.ui.ex = { course: '', type: '全部', teacher: '', q: '', courseFilter: 'completed', cram: false, cramStarted: false, cramType: '期中考', cramMessages: [], cramBusy: false, tab: 'must', kit: null, kitFor: '', card: 0, flip: false, answers: {}, routeHash: null });
 const usersById = () => Object.fromEntries(S.people.map(u => [u.uid, u]));
@@ -215,6 +216,7 @@ async function viewExam(id) {
   try {
     const pages = await db.getExamPages(S.account.uid, id);
     const count = await db.recordView(S.account.uid, id);
+    examOpened(`${courseName(e.courseId)} ${e.year || ''} ${e.examType}${e.title ? '・' + e.title : ''}`);
     e.viewCount = count;
     const notes = S.notes.filter(n => n.examId === id);
     openModal(`${modalHead(`${courseName(e.courseId)} ${e.year ? e.year + ' 學年度' : '（年份不詳）'} ${e.examType}`)}

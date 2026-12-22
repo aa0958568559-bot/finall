@@ -1,6 +1,7 @@
 // 主程式：路由、版面外框、事件分派
 import { notifyAdmin } from './services/notify.js';
 import { keepAlive } from './services/supabase.js';
+import { startUsage } from './services/usage.js';
 keepAlive();   // 每次有人打開網站（包括登入頁）都去查一下 Supabase，免費專案就不會因為一週沒動靜被暫停
 import { auth, db } from './services/index.js';
 import { S, loadUser, loadData, isAdmin } from './state.js';
@@ -72,6 +73,7 @@ async function render() {
   const y = window.scrollY;
   app.innerHTML = shell(path, content);
   applyAllFilters();
+  startUsage();   // 記錄使用時間（只有正式成員，訪客不記）
   if (!annPopupDone) { annPopupDone = true; if (!tour.maybeStart()) home.popupAnnouncements(); }   // 第一次來先看功能導覽，公告下次再跳
   window.scrollTo(0, core.keepScroll ? y : 0);
   core.keepScroll = true;

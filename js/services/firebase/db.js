@@ -8,7 +8,7 @@ import { buildOfficial } from '../data/official.js';
 import { supabaseReady, uploadPage } from '../supabase.js';
 const {
   getFirestore, doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, addDoc,
-  query, where, writeBatch, increment
+  query, where, writeBatch, increment, deleteField
 } = await import(`${SDK}/firebase-firestore.js`);
 const { getAuth } = await import(`${SDK}/firebase-auth.js`);
 const idToken = () => getAuth(app).currentUser.getIdToken();
@@ -467,3 +467,28 @@ export async function adminDeleteAnnouncement(u, id) {
   await mustAdmin(u);
   await deleteDoc(doc(fs, 'announcements', id)).catch(e => { throw PERM(e); });
 }
+
+// ---------- 使用情形（管理員看最近誰在用、用多久、看了幾份考古題） ----------
+// usage/{uid}：minutes 累計分鐘、exams 累計開啟考古題次數、last 最後使用時間（毫秒）、
+// d.{YYYY-MM-DD} = { m: 分鐘, e: 開考古題次數 }，只留最近 60 天
+const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export async function addUsage(u, { minutes = 0, exams = 0, examTitle = '' }) {
+  if (!minutes && !exams) return;
+  const v = await me(u);
+  if (!v || v.status !== 'approved' || v.role === 'guest') return;   // 訪客不記錄
+  const day = localDay(), ref = doc(fs, 'usage', u);
+  const inc = { minutes: increment(minutes), exams: increment(exams), last: Date.now(), name: v.name || '', entryYear: v.entryYear || null,
+    [`d.${day}.m`]: increment(minutes), [`d.${day}.e`]: increment(exams) };
+  if (examTitle) inc.lastExam = examTitle.slice(0, 60);
+  try { await updateDoc(ref, inc); }
+  catch {
+    // 第一次：先建立文件
+    await setDoc(ref, { uid: u, minutes, exams, last: Date.now(), name: v.name || '', entryYear: v.entryYear || null, lastExam: examTitle.slice(0, 60), d: { [day]: { m: minutes, e: exams } } }, { merge: true });
+  }
+  // 偶爾清掉 60 天前的每日紀錄，文件不會越長越大
+  if (Math.random() < 0.05) {
+    const s = await getDoc(ref); const old = Object.keys(s.data()?.d || {}).filter(k => k < new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10));
+    if (old.length) await updateDoc(ref, Object.fromEntries(old.map(k => [`d.${k}`, deleteField()]))).catch(() => {});
+  }
+}
+export async function adminListUsage(u) { await mustAdmin(u); return list(await getDocs(collection(fs, 'usage'))).map(x => ({ ...x, uid: x.uid || x.id })); }
