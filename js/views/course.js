@@ -7,6 +7,8 @@ import { equivalentCourseIds, offeringOf, slotsText, TYPE_LABEL, GRADES, semYear
 import { programsOf, ratingSummary } from '../logic/credits.js';
 import { togglePlan } from './select.js';
 import { core } from '../core.js';
+import { weeklyPeriods } from '../logic/periods.js';
+import { sourceNote } from '../logic/sources.js';
 
 const gradeName = g => `大${'一二三四'[g - 1] || g}`;
 const RATING_LABEL = { difficulty: '難易度', gain: '收穫度', sweet: '給分甜度', load: '作業負擔' };
@@ -61,7 +63,14 @@ export function openCourse(id, tab = 'info') {
     ${pub.length || mine.length ? `<ul class="plain">${[...mine, ...pub].sort((a, b) => b.year - a.year).map(reviewLine).join('')}</ul>` : '<p class="small muted">還沒有評價，修過的話來寫第一筆吧。</p>'}`;
 
   openModal(`${modalHead(c.name)}
-    <p class="muted" style="margin-top:-8px">${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}・${TYPE_LABEL[c.type]}${off ? `・${p.semester} ${esc(off.teacher)}・${slotsText(off.slots)}${off.room ? '・' + esc(off.room) : ''}` : `・${p.semester} 未開課`}</p>
+    <p class="muted" style="margin-top:-8px">${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}・${TYPE_LABEL[c.type]}${off ? `・${p.semester} ${esc(off.teacher)}・${slotsText(off.slots)}・每週 ${weeklyPeriods(off.slots)} 節${off.room ? '・' + esc(off.room) : ''}` : `・${p.semester} 未開課`}
+      <button class="btn ghost small" data-action="time-wrong" data-id="${id}">時間有誤？</button></p>
+    ${sourceNote('課程資料')}
+    <form data-form="time-wrong" data-id="${id}" class="card soft time-wrong" hidden>
+      <b>回報這門課的時間錯誤</b>
+      <p class="small muted" style="margin:4px 0 8px">目前顯示：${off ? esc(slotsText(off.slots)) : '本學期未開課'}。送出後管理員會核對並更新。</p>
+      <div class="row"><input name="right" class="input grow" maxlength="80" required placeholder="正確時間，例如：週一 13:00–15:50"><button class="btn small">送出</button></div>
+    </form>
     <div class="tabs"><button class="tab ${tab === 'info' ? 'on' : ''}" data-action="detail" data-id="${id}" data-tab="info">課程資訊</button><button class="tab ${tab === 'review' ? 'on' : ''}" data-action="detail" data-id="${id}" data-tab="review">寫評價</button></div>
     ${body}
     ${tab === 'info' ? `<div class="row" style="margin-top:16px">${done ? '<span class="tag green">你已修過</span>' : off ? `<button class="btn" data-action="detail-toggle" data-id="${id}">${inPlan ? '移出課表' : '加入課表'}</button>` : ''}</div>` : ''}`, true);
@@ -86,10 +95,19 @@ function reviewForm(c, history) {
 export const actions = {
   detail(el) { openCourse(el.dataset.id, el.dataset.tab || 'info'); },
   async 'detail-toggle'(el) { if (await togglePlan(el.dataset.id)) { closeModal(); core.render(); } },
-  'close-modal-link'() { closeModal(); }
+  'close-modal-link'() { closeModal(); },
+  'time-wrong'(el) { const f = document.querySelector(`form[data-form="time-wrong"][data-id="${el.dataset.id}"]`); if (f) { f.hidden = !f.hidden; if (!f.hidden) f.querySelector('input').focus(); } }
 };
 
 export const forms = {
+  async 'time-wrong'(fd, form) {
+    const id = form.dataset.id, c = S.courseMap[id], off = offeringOf(offeringsOf(S.user.semester), id);
+    const text = `【課程時間有誤】${c?.name || id}（${c?.code || id}）${S.user.semester}：網站顯示「${off ? slotsText(off.slots) : '未開課'}」，回報者說正確是「${fd.get('right').trim()}」`;
+    await db.addReport(S.account.uid, { type: '資料錯誤', text, page: 'course', courseId: id });
+    notifyAdmin('report', { name: S.user?.name || '', type: '資料錯誤', text, page: 'course' });
+    form.hidden = true; form.reset();
+    toast('已回報，謝謝！管理員核對後會更新');
+  },
   async review(fd, form) {
     const r = { courseId: form.dataset.id, year: Number(fd.get('year')), teacher: fd.get('teacher'),
       ratings: { difficulty: +fd.get('difficulty'), gain: +fd.get('gain'), sweet: +fd.get('sweet'), load: +fd.get('load') },

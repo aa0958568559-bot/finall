@@ -1,7 +1,7 @@
 // F07 AI 選課建議
 import { ai } from '../services/index.js';
 import { S, saveUser, offeringsOf, courseName, ratingsMap, byGrade } from '../state.js';
-import { esc, toast, empty } from '../ui.js';
+import { esc, toast, empty, ask } from '../ui.js';
 import { equivalentCourseIds, offeringOf, slotsText, slotText, DAY_LABEL } from '../logic/schedule.js';
 import { requiredMustIds, prefillRequiredPlan } from '../logic/requirements.js';
 import { core } from '../core.js';
@@ -35,7 +35,7 @@ export function render() {
   const pr = prefs();
   const offs = offeringsOf(p.semester);
   const requiredIds = required();
-  const options = byGrade(offs.map(o => o.courseId).filter(id => !(p.completed || []).includes(id) && !requiredIds.includes(id)), p.grade, id => S.courseMap[id] || {});
+  const options = byGrade(offs.map(o => o.courseId).filter(id => !(p.completed || []).includes(id) && !equivalentCourseIds(S.courseMap[id], S.courseMap).some(o => (p.completed || []).includes(o)) && !requiredIds.includes(id)), p.grade, id => S.courseMap[id] || {});
   const chips = (key) => pr[key].length
     ? manualPrefs()[key].map(id => `<button class="chip on" data-action="ai-remove" data-k="${key}" data-v="${id}" aria-label="移除 ${esc(courseName(id))}">${esc(courseName(id))} ✕</button>`).join('') || '<span class="small muted">（未設定）</span>'
     : '<span class="small muted">（未設定）</span>';
@@ -107,10 +107,10 @@ export const actions = {
   async 'ai-apply'(el) {
     const pl = st().plans[Number(el.dataset.i)];
     const cur = S.user.plan || [];
-    if (cur.length && !confirm(`會用這套組合取代目前已排的 ${cur.length} 門課，確定嗎？`)) return;
+    if (cur.length && !await ask(`會用這套組合取代目前已排的 ${cur.length} 門課，確定嗎？`)) return;
     await saveUser({ plan: [...pl.courses] });
-    toast(`已加入 ${pl.courses.length} 門課，可以到選課助手確認`);
-    core.go('select');
+    toast(`已把 ${pl.courses.length} 門課排進課表`);
+    core.go('timetable');
   }
 };
 

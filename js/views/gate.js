@@ -2,9 +2,9 @@
 import { notifyAdmin } from '../services/notify.js';
 import { auth, db } from '../services/index.js';
 import { S, loadUser, loadData, saveUser, selectSemester, nowSemester, byGrade } from '../state.js';
-import { esc, toast, openModal, closeModal, modalHead, filterBar } from '../ui.js';
+import { esc, toast, openModal, closeModal, modalHead, filterBar, ask } from '../ui.js';
 import { fTags, KINDS, GRADES, kindOf, uniqByName } from '../logic/catalog.js';
-import { INTERESTS, TYPE_LABEL, semYear } from '../logic/schedule.js';
+import { INTERESTS, TYPE_LABEL, semYear, equivalentCourseIds } from '../logic/schedule.js';
 import { core } from '../core.js';
 
 const logo = size => `<div class="brand-logo" style="width:${size}px;height:${size}px"><span></span><span></span><span></span><span></span></div>`;
@@ -32,7 +32,8 @@ export function login() {
           使用 Google 帳號登入
         </button>
         <button class="btn ghost block guest-btn" data-action="login-guest">先用訪客身分看看（限 1 小時）</button>
-        <p class="small muted" style="margin-top:4px">訪客不用申請，可以試用選課、課表、學分進度；不能看考古題內容、上傳或寫評價。1 小時後會自動登出並刪除訪客資料。</p>
+        <a class="btn ghost block guest-btn" href="${location.pathname}?mock&demo">體驗模式：用假資料完整試用（含考古題）</a>
+        <p class="small muted" style="margin-top:4px">體驗模式給外系同學、老師試用，所有資料都是假的。訪客不用申請，可以試用選課、課表、學分進度；不能看考古題內容、上傳或寫評價。1 小時後會自動登出並刪除訪客資料。</p>
         ${guestNotice ? `<div class="warn-box" role="status">${esc(guestNotice)}</div>` : ''}
         ${inAppNotice()}
         <details class="login-help"><summary>登入後跳出英文錯誤畫面？</summary>
@@ -86,18 +87,23 @@ export function apply() {
   const u = S.user;
   const rejected = u && u.status === 'rejected';
   const years = Array.from({ length: 6 }, (_, i) => semYear(nowSemester()) - i);
+  // 用學校信箱登入：學號和入學年度直接從信箱帶出來
+  const sm = String(S.account.email || '').toLowerCase().match(/^(\d{9})@g\.ncu\.edu\.tw$/);
+  const sid = u?.studentId || (sm ? sm[1] : '');
+  const sy = Number(u?.entryYear) || (sm ? Number(sm[1].slice(0, 3)) : 0);
+  const auto = !rejected && sm && /^\d{3}60[257]/.test(sm[1]);
   return `<div class="onboard"><div class="onboard-card narrow">
     ${logo(48)}
     <h1 style="margin-top:16px">${rejected ? '申請未通過' : '申請加入'}</h1>
-    <p class="muted">${rejected ? '管理員沒有通過這次申請，請確認資料正確後重新送出。' : '這個系統只開放給地科系同學使用，送出後由管理員核可。'}</p>
+    <p class="muted">${rejected ? '管理員沒有通過這次申請，請確認資料正確後重新送出。' : auto ? '你是用學校信箱登入的地科院同學，確認姓名後送出就能直接開始使用，不用等管理員核可。' : '這個系統只開放給地科系同學使用，送出後由管理員核可。用學校信箱（學號@g.ncu.edu.tw）登入的地科、院學士、太空同學會自動通過。'}</p>
     <form data-form="apply" style="margin-top:20px">
       <div class="field"><label for="a-name">姓名</label><input id="a-name" name="name" class="input" required maxlength="20" value="${esc(u?.name || S.account.name)}"></div>
       <div class="row">
-        <div class="field"><label for="a-sid">學號</label><input id="a-sid" name="studentId" class="input" required pattern="\\d{9}" title="9 位數字" maxlength="9" value="${esc(u?.studentId || '')}" placeholder="例如 114602001"></div>
-        <div class="field"><label for="a-year">入學學年度</label><select id="a-year" name="entryYear" class="input">${years.map(y => `<option value="${y}" ${Number(u?.entryYear) === y ? 'selected' : ''}>${y} 學年度</option>`).join('')}</select></div>
+        <div class="field"><label for="a-sid">學號</label><input id="a-sid" name="studentId" class="input" required pattern="\\d{9}" title="9 位數字" maxlength="9" value="${esc(sid)}" ${auto ? 'readonly' : ''} placeholder="例如 114602001"></div>
+        <div class="field"><label for="a-year">入學學年度</label><select id="a-year" name="entryYear" class="input">${years.map(y => `<option value="${y}" ${sy === y ? 'selected' : ''}>${y} 學年度</option>`).join('')}</select></div>
       </div>
       <p class="small muted">登入帳號：${esc(S.account.email)}</p>
-      <div class="onboard-foot"><button type="button" class="btn ghost" data-action="logout">登出</button><button class="btn">${rejected ? '重新送出' : '送出申請'}</button></div>
+      <div class="onboard-foot"><button type="button" class="btn ghost" data-action="logout">登出</button><button class="btn">${rejected ? '重新送出' : auto ? '開始使用' : '送出申請'}</button></div>
     </form>
   </div></div>`;
 }
@@ -164,7 +170,7 @@ export const actions = {
     await auth.signIn(a);
   },
   async logout() {
-    if (S.account?.guest) { if (confirm('離開訪客模式？訪客資料會一起刪除。')) await endGuest(false); return; }
+    if (S.account?.guest) { if (await ask('離開訪客模式？訪客資料會一起刪除。')) await endGuest(false); return; }
     S.ui = {}; await auth.signOut(); location.hash = '';
   },
   async 'login-guest'(el) {
@@ -180,6 +186,10 @@ export const actions = {
   'ob-toggle'(el) {
     const arr = S.ui.ob[el.dataset.k];
     const i = arr.indexOf(el.dataset.v);
+    if (i < 0 && el.dataset.k === 'completed') {
+      const same = equivalentCourseIds(S.courseMap[el.dataset.v], S.courseMap).find(id => arr.includes(id));
+      if (same) { toast(`已經勾了「${S.courseMap[same]?.name || ''}」，這是同一門課，學分只算一次`); return; }
+    }
     if (i >= 0) arr.splice(i, 1); else arr.push(el.dataset.v);
     el.classList.toggle('on', i < 0); el.setAttribute('aria-pressed', String(i < 0));
   },
@@ -197,10 +207,10 @@ export const actions = {
 
 export const forms = {
   async apply(fd) {
-    await db.apply(S.account.uid, S.account, { name: fd.get('name').trim(), studentId: fd.get('studentId').trim(), entryYear: fd.get('entryYear') });
-    notifyAdmin('apply', { name: fd.get('name').trim(), studentId: fd.get('studentId').trim(), entryYear: fd.get('entryYear'), email: S.account.email || '' });
+    const r = await db.apply(S.account.uid, S.account, { name: fd.get('name').trim(), studentId: fd.get('studentId').trim(), entryYear: fd.get('entryYear') });
+    if (r?.status !== 'approved') notifyAdmin('apply', { name: fd.get('name').trim(), studentId: fd.get('studentId').trim(), entryYear: fd.get('entryYear'), email: S.account.email || '' });
     await loadUser();
-    toast('已送出申請');
+    if (r?.status === 'approved') { await loadData(); toast('歡迎加入！'); } else toast('已送出申請');
     core.render();
   }
 };

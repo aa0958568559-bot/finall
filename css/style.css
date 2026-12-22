@@ -2,7 +2,7 @@
 :root {
   --bg: #FFF8F0;
   --card: #FFFFFF;
-  --primary: #F28C38;
+  --primary: #E98A45;
   --primary-soft: #FDEBDB;
   --primary-dark: #D9711F;
   --sand: #EAD9C3;
@@ -13,7 +13,7 @@
   --amber-soft: #FDF1D8;
   --text: #3D3530;
   --muted: #8A7F76;
-  --line: #EFE4D6;
+  --line: #E4D3BF;
   --brown: #B07A4F;
   --mineral: #8FA89B;
   --sandstone: #D9B97E;
@@ -74,7 +74,7 @@ h3 { font-size: 1rem; }
 .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); gap: 20px; align-items: start; }
 
-.card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; border: 1px solid #F6ECE0; }
+.card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; border: 1px solid var(--line); }
 .card > h2 { margin-bottom: 12px; }
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
 .guide-intro { margin-bottom: 16px; }
@@ -394,7 +394,7 @@ legend { font-weight: 500; font-size: .9rem; margin-bottom: 6px; }
   .tt-swipe-hint { display: block; margin: 0 0 8px; text-align: right; }
   .select-search { display: flex; max-width: none; margin-bottom: 14px; }
   .select-layout, .exam-detail-layout { display: flex; flex-direction: column; }
-  .select-layout .select-side, .exam-detail-layout .exam-cram { order: -1; }
+  .exam-detail-layout .exam-cram { order: -1; }
   .guide-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-4 { grid-template-columns: 1fr 1fr; }
   .hide-sm { display: none; }
@@ -480,3 +480,51 @@ details.course-group > .course { margin-top: 10px; }
 .ann-item:last-child { border-bottom: 0; }
 .ann-item .small { margin-top: 4px; line-height: 1.6; }
 .ann-clip { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* 自製確認視窗（取代 confirm） */
+.ask-back { z-index: 60; }
+.ask-text { font-size: 1.05rem; line-height: 1.6; margin: 0 0 18px; white-space: pre-line; }
+.ask-btns { gap: 10px; }
+.source-note { margin: -4px 0 14px; } .source-note a { white-space: nowrap; }
+
+/* 功能導覽 */
+.tour { text-align: center; }
+.tour-emoji { font-size: 44px; line-height: 1; margin: 6px 0 10px; }
+.tour p { line-height: 1.7; }
+.tour-dots { display: flex; gap: 6px; justify-content: center; margin: 14px 0; }
+.tour-dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--line, #ddd); }
+.tour-dots span.on { background: var(--primary, #e8833a); width: 20px; border-radius: 4px; }
+.tour-btns { gap: 8px; align-items: center; }
+
+/* ---------- 外觀主題（我的 → 外觀）---------- */
+/* 柔和：顏色飽和度降低、邊框更清楚，看久比較不刺眼 */
+html[data-theme="soft"] { --bg: #F6F3EF; --primary: #C9875A; --primary-dark: #A86634; --primary-soft: #F1E4D8; --line: #D9CBBB; --shadow: 0 1px 4px rgba(80, 60, 40, 0.08); }
+html[data-theme="soft"] { filter: saturate(0.8); }
+/* 深色：整頁反相再把色相轉回來，圖片、考卷照片再反相一次維持原色 */
+html[data-theme="dark"] { filter: invert(0.9) hue-rotate(180deg); background: #fff; }
+html[data-theme="dark"] img, html[data-theme="dark"] video, html[data-theme="dark"] canvas, html[data-theme="dark"] .exam-page, html[data-theme="dark"] .brand-logo, html[data-theme="dark"] .login-art svg { filter: invert(1) hue-rotate(180deg); }
+.theme-pick { display: flex; gap: 8px; flex-wrap: wrap; }
+.theme-pick button { border: 2px solid var(--line); border-radius: 12px; padding: 8px 14px; background: var(--card); cursor: pointer; }
+.theme-pick button.on { border-color: var(--primary); font-weight: 700; }
+
+/* 選課助手精簡清單 */
+.view-switch { margin-bottom: 10px; align-items: center; }
+.course.compact { padding: 10px 14px; gap: 10px; align-items: center; }
+.compact-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.course.compact .warn { margin-top: 4px; }
+.must-src { display: block; color: var(--muted); margin-top: 2px; }
+.must-src .linklike { font-size: inherit; }
+
+/* 手機：回報按鈕縮成圓形圖示，不擋內容；體驗模式橫條縮小 */
+@media (max-width: 760px) {
+  .fab { padding: 0; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 1.1rem; }
+  .fab-text { display: none; }
+  .demo-bar { font-size: .8rem; padding: 6px 10px; }
+}
+.preview-fold > summary { cursor: pointer; list-style: none; }
+.preview-fold > summary::-webkit-details-marker { display: none; }
+.preview-fold:not([open]) > summary::after { content: '點開看課表 ▾'; font-size: .8rem; color: var(--muted); }
+
+/* 勾選項目：方框和文字對齊，長文字換行也不會跑版 */
+label.check { display: flex; align-items: flex-start; gap: 8px; flex-wrap: nowrap; }
+label.check input { flex: none; margin-top: 4px; }

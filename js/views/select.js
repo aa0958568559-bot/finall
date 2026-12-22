@@ -1,11 +1,13 @@
 import { peBlock, peStatus, peKind } from '../logic/pe.js';
 // F04 選課助手、F05 不能上課的時段、F08 確定課程與模式切換
 import { S, normName, gradeRank, openOf, saveUser, offeringsOf, courseName, ratingsMap } from '../state.js';
-import { esc, toast, timetable, empty, openModal, closeModal, modalHead } from '../ui.js';
+import { esc, toast, timetable, empty, openModal, closeModal, modalHead, ask } from '../ui.js';
 import { conflictsFor, equivalentCourseIds, equivalentHits, offeringOf, slotText, slotsText, toMin, TYPE_LABEL, DAY_LABEL } from '../logic/schedule.js';
 import { programsOf, sumCredits } from '../logic/credits.js';
 import { gradeRequiredIds, isGradeRequired, prefillRequiredPlan } from '../logic/requirements.js';
 import { core } from '../core.js';
+import { weeklyPeriods } from '../logic/periods.js';
+import { sourceNote } from '../logic/sources.js';
 import { kindOf, gradeKeyOf, KINDS, KIND_LABEL, GRADES, DAYS_OPT } from '../logic/catalog.js';
 
 const NEW_F = () => ({ q: '', k: [], g: [], d: [], mine: false, noClash: false, hideDone: false });
@@ -51,6 +53,7 @@ export function render() {
     (!q || c.name.toLocaleLowerCase().includes(query) || String(c.code || c.id).toLocaleLowerCase().includes(query) || o.teacher.includes(q)))
     .map((x, i) => [x, i]).sort(([a, i], [b, j]) => Number(isGradeRequired(b.c, p.grade)) - Number(isGradeRequired(a.c, p.grade)) || gradeRank(a.c, p.grade) - gradeRank(b.c, p.grade) || i - j).map(([x]) => x);
 
+  const compact = (() => { try { return localStorage.getItem('dike-sel-compact') === '1'; } catch { return false; } })();
   const card = ({ o, c }) => {
     const inPlan = plan.includes(c.id);
     const done = completed.includes(c.id);
@@ -69,10 +72,17 @@ export function render() {
     if (eqPlan.length) warns.push(`與已排的 ${eqPlan.map(courseName).join('、')} 可互相抵用，只能採計一門`);
     const eq = equivalentCourseIds(c, S.courseMap).map(courseName).filter(Boolean).join('、');
     const r = ratings[c.id];
+    // 精簡清單：一門課一行，只留課名、學分、時間和按鈕；有警告才多一行
+    if (compact) return `<div class="course compact ${inPlan ? 'in-plan' : ''} ${done ? 'done' : ''}">
+      <div class="grow"><div class="compact-line">${c.custom ? `<b>${esc(c.name)}</b>` : `<button class="linklike" data-action="detail" data-id="${c.id}"><b>${esc(c.name)}</b></button>`}
+        ${gradeRequired ? '<span class="tag required-tag">必修</span>' : ''}<span class="small muted">${c.creditsUnknown ? '?' : c.credits} 學分・${slotsText(o.slots)}</span></div>
+        ${warns.length ? `<div class="warn small">⚠ ${esc(warns[0])}</div>` : ''}</div>
+      ${done ? '<span class="tag green">已修過</span>' : `<button class="btn small ${inPlan ? 'secondary' : 'outline'}" data-action="toggle-plan" data-id="${c.id}">${inPlan ? '移出' : '加入'}</button>`}
+    </div>`;
     return `<div class="course ${inPlan ? 'in-plan' : ''} ${done ? 'done' : ''}">
       <div class="grow">
         <div class="row between"><h3>${c.custom ? esc(c.name) : `<button class="linklike" data-action="detail" data-id="${c.id}">${esc(c.name)}</button>`}</h3>${c.custom ? '<span class="tag">自訂課程</span>' : r ? `<span class="rating">★ ${r.overall}</span>` : '<span class="small muted">評價未滿 3 筆</span>'}</div>
-        <div class="meta">${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}・${TYPE_LABEL[c.type]}・${esc(o.teacher)}・${slotsText(o.slots)}</div>
+        <div class="meta">${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}・${TYPE_LABEL[c.type]}・${esc(o.teacher)}・${slotsText(o.slots)}・每週 ${weeklyPeriods(o.slots)} 節</div>
         <div class="tags">
           ${gradeRequired ? '<span class="tag required-tag">本年級必修</span>' : ''}
           ${progs.length ? `<span class="tag green">可同時滿足 ${progs.length} 個學程</span>` : ''}
@@ -105,10 +115,12 @@ export function render() {
   const confirmed = p.mode === 'semester';
   return `
     <div class="page-head"><div><h1>選課助手</h1><p class="muted">${esc(p.semester)} 學期開課・點課名可以看詳細資訊與評價</p></div></div>
+    ${sourceNote('開課時段')}
     ${required.length ? `<div class="required-note"><span aria-hidden="true">📚</span><div><b>本年級必修已先幫你排好</b><span>${selectedRequired.length} / ${required.length} 門已在課表中；已修過的課會略過。你仍可自行調整。</span>${requiredPreview.blocked.length ? `<span class="warn">有課程和目前課表或不能上課時段衝突，尚未加入：${requiredPreview.blocked.map(id => esc(courseName(id))).join('、')}</span>` : ''}</div></div>` : ''}
     <form data-form="sel-search" class="search-big select-search" role="search"><input name="q" class="input" value="${esc(q)}" placeholder="搜尋課名、課號或老師" aria-label="搜尋課名、課號或老師"><button class="btn">搜尋</button></form>
     <div class="split select-layout">
       <div>
+        <div class="row between view-switch"><span class="small muted">課程顯示方式</span><div class="seg" role="group" aria-label="顯示方式"><button class="${compact ? '' : 'on'}" data-action="sel-view" data-v="0" aria-pressed="${!compact}">詳細</button><button class="${compact ? 'on' : ''}" data-action="sel-view" data-v="1" aria-pressed="${compact}">精簡清單</button></div></div>
         ${panel}
         ${q ? `<div class="chips" style="margin-bottom:12px"><button class="chip on" data-action="sel-clear">搜尋：${esc(q)} ✕</button></div>` : ''}
         ${f.k.includes('pe') ? (st => `<div class="card small">🏸 體育規定：大一體育修上下兩學期（已修 ${st.pe1Done}/2），大四以前再修三門不同的興趣選課（已修 ${st.pe2Done}/3）。都修完後才能選 1 學分的體育選修（不算畢業學分）。</div>`)(peStatus(p, S.courseMap)) : ''}
@@ -116,8 +128,8 @@ export function render() {
       </div>
       <div class="grid select-side">
         <div class="card">
-          <div class="card-head"><h2>預覽課表</h2><span class="muted small">${plan.length} 門・${sumCredits(plan, S.courseMap)} 學分</span></div>
-          ${timetable(planItems(plan, p.semester), unavailable, 28)}
+          <details class="fold preview-fold" ${openOf('sel-preview', window.innerWidth > 760) ? 'open' : ''} data-gkey="sel-preview"><summary class="card-head"><h2>預覽課表</h2><span class="muted small">${plan.length} 門・${sumCredits(plan, S.courseMap)} 學分</span></summary>
+          ${timetable(planItems(plan, p.semester), unavailable, 28)}</details>
           <div class="credit-sum">本學期預計 <b>${sumCredits(plan, S.courseMap)}</b> 學分</div>
           ${confirmed
             ? `<p class="small ok">已確定 ${esc(p.semester)} 學期課程。加退選時可以回到選課模式調整。</p><button class="btn secondary block" data-action="back-to-select">回到選課模式（加退選）</button>`
@@ -270,6 +282,7 @@ export async function togglePlan(id, { silentAdd = false } = {}) {
 }
 
 export const actions = {
+  'sel-view'(el) { try { localStorage.setItem('dike-sel-compact', el.dataset.v); } catch { /* 忽略 */ } core.render(); },
   'sel-f'(el) {
     const f = F(), { g, v } = el.dataset;
     if (g === 'flag') f[v] = !f[v];
@@ -282,7 +295,7 @@ export const actions = {
   async 'confirm-plan'() {
     const plan = S.user.plan || [];
     if (!plan.length) { toast('還沒有加入任何課程喔'); return; }
-    if (!confirm(`確定 ${S.user.semester} 學期要修這 ${plan.length} 門課（${sumCredits(plan, S.courseMap)} 學分）嗎？加退選時仍可回來修改。`)) return;
+    if (!await ask(`確定 ${S.user.semester} 學期要修這 ${plan.length} 門課（${sumCredits(plan, S.courseMap)} 學分）嗎？加退選時仍可回來修改。`)) return;
     await saveUser({ mode: 'semester' });
     toast('已確定課程，進入學期中模式');
     core.go('home');
@@ -315,7 +328,7 @@ export const actions = {
   },
   async 'tt-drop'(el) {
     const id = el.dataset.id, c = S.courseMap[id];
-    if (!c || !confirm(`把「${c.name}」移出課表？`)) return;
+    if (!c || !await ask(`把「${c.name}」移出課表？`)) return;
     closeModal();
     await togglePlan(id);
     core.render();
@@ -339,7 +352,7 @@ export const actions = {
   async 'del-custom'(el) {
     const id = el.dataset.id;
     const c = S.courseMap[id];
-    if (!confirm(`刪除自訂課程「${c?.name || ''}」？會一併從課表移除。`)) return;
+    if (!await ask(`刪除自訂課程「${c?.name || ''}」？會一併從課表移除。`)) return;
     await saveUser({ customCourses: (S.user.customCourses || []).filter(x => x.id !== id),
       plan: (S.user.plan || []).filter(x => x !== id), completed: (S.user.completed || []).filter(x => x !== id) });
     toast('已刪除自訂課程');
@@ -371,7 +384,7 @@ export const forms = {
     const cf = conflictsFor(id, p.plan || [], offerings, p.unavailable || []);
     if (cf.courses.length) { toast(`與 ${cf.courses.map(courseName).join('、')} 衝堂，無法新增`); return; }
     if (cf.blocked.length) { toast(`撞到「${cf.blocked[0].label}」，無法新增`); return; }
-    const cc = { id, name, dept, code, credits: Number(fd.get('credits')) || 0, type: fd.get('type'), semester: p.semester, slots,
+    const cc = { id, name, dept, code, credits: Number(fd.get('credits')) || 0, type: /^(CC|GS)/i.test(code) ? 'general' : fd.get('type'), semester: p.semester, slots,
       teacher: fd.get('teacher').trim(), room: fd.get('room').trim() };
     await saveUser({ customCourses: [...(p.customCourses || []), cc], plan: [...(p.plan || []), id] });
     toast(`已新增「${name}」並加入課表`);
@@ -390,7 +403,7 @@ export const forms = {
       if (cf.courses.length) { toast(`與 ${cf.courses.map(courseName).join('、')} 衝堂，請改時段`); return; }
       if (cf.blocked.length) { toast(`撞到「${cf.blocked[0].label}」，請改時段`); return; }
     }
-    const list = (p.customCourses || []).map(c => c.id === id ? { ...c, name, dept, code, credits: Number(fd.get('credits')) || 0, type: fd.get('type'), slots,
+    const list = (p.customCourses || []).map(c => c.id === id ? { ...c, name, dept, code, credits: Number(fd.get('credits')) || 0, type: /^(CC|GS)/i.test(code) ? 'general' : fd.get('type'), slots,
       teacher: fd.get('teacher').trim(), room: fd.get('room').trim() } : c);
     await saveUser({ customCourses: list });
     closeModal();

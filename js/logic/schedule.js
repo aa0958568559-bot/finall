@@ -58,12 +58,29 @@ export function clashPairs(ids, offerings) {
   return pairs;
 }
 
+// 「同一門課」：資料裡標明可互抵的（例如 地震學＝地球物理學I：地震學），
+// 加上只差在系所括號的同名課（例如 向量分析 與 向量分析（大氣系）、電磁學（太空系））
+const DEPT_SUFFIX = /\s*[（(][^（）()]*(系|所|學院|院|學程|中心)[^（）()]*[）)]\s*$/;
+export const baseCourseName = name => String(name || '').replace(DEPT_SUFFIX, '').replace(/[\s　]/g, '').toLowerCase();
+const nameIndex = new WeakMap();
+function sameNameIds(course, courseMap) {
+  let idx = nameIndex.get(courseMap);
+  if (!idx) {
+    idx = new Map();
+    Object.values(courseMap).forEach(c => { if (!c?.name) return; const k = baseCourseName(c.name); (idx.get(k) || idx.set(k, []).get(k)).push(c.id); });
+    nameIndex.set(courseMap, idx);
+  }
+  return idx.get(baseCourseName(course.name)) || [];
+}
 export function equivalentCourseIds(course, courseMap = {}) {
   if (!course) return [];
   const ids = new Set(course.equivalents || []);
   Object.values(courseMap).forEach(other => {
     if (other.id !== course.id && (other.equivalents || []).includes(course.id)) ids.add(other.id);
   });
+  // 系所括號不同的同名課也算同一門（只看名字有括號系所的情況，避免「普通物理（一）」「（二）」被當成同一門）
+  if (course.name && (DEPT_SUFFIX.test(course.name) || Object.values(courseMap).some(o => o.id !== course.id && DEPT_SUFFIX.test(o.name || '') && baseCourseName(o.name) === baseCourseName(course.name))))
+    sameNameIds(course, courseMap).forEach(id => ids.add(id));
   ids.delete(course.id);
   return [...ids];
 }

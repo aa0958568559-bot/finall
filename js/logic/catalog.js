@@ -12,6 +12,15 @@ export const DAYS_OPT = [['1', '週一'], ['2', '週二'], ['3', '週三'], ['4'
 // 給 data-f 用的標籤字串
 export const fTags = (c, extra = []) => [`k:${kindOf(c)}`, `g:${gradeKeyOf(c)}`, ...extra].join(' ');
 
+// 已修清單裡「同一門課」只留一門（例如 地震學 與 地球物理學I：地震學），回傳 { ids, dropped:[[留下的, 去掉的]] }
+export function dedupeEquivalent(ids, courseMap, equivalentCourseIds) {
+  const keep = [], dropped = [];
+  for (const id of ids) {
+    const same = keep.find(k => k === id || equivalentCourseIds(courseMap[id], courseMap).includes(k));
+    if (same) { if (same !== id) dropped.push([same, id]); } else keep.push(id);
+  }
+  return { ids: keep, dropped };
+}
 // 同名的課（不同課號、上下學期或不同年級的同一支校隊）在勾選清單只列一次；
 // taken 裡任何一個課號已勾選，就整組不再列出。回傳的課多一個 _codes（全部課號）
 const nameKey = t => String(t || '').toLowerCase().replace(/[\s　（）()［］\[\]・·\-－_]/g, '');

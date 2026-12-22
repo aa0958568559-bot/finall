@@ -1,9 +1,9 @@
 // 我的：基本資料、興趣、目標學程、已修課程、學期狀態、我的回報（F03 修改、F08、F16）
 import { db, auth } from '../services/index.js';
 import { S, saveUser, selectSemester, courseName, normName, byGrade } from '../state.js';
-import { esc, toast, filterBar } from '../ui.js';
-import { fTags, KINDS, GRADES, kindOf, uniqByName } from '../logic/catalog.js';
-import { INTERESTS } from '../logic/schedule.js';
+import { esc, toast, filterBar, ask } from '../ui.js';
+import { fTags, KINDS, GRADES, kindOf, uniqByName, dedupeEquivalent } from '../logic/catalog.js';
+import { INTERESTS, equivalentCourseIds } from '../logic/schedule.js';
 import { ROLE_LABEL } from '../logic/share.js';
 import { core } from '../core.js';
 
@@ -21,7 +21,8 @@ export function render() {
   const courseLabel = c => `${esc(c.name)}（${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}）${c.custom ? ' <span class="tag">自訂</span>' : ''}`;
   const item = (c, on) => `<label class="row small check" data-filter-item="${esc([c.name, ...(c._codes || [c.code])].join(' '))}" data-f="${fTags(c)}"><input type="checkbox" name="completed" value="${c.id}" ${on ? 'checked' : ''}> ${courseLabel(c)}${c.custom ? ` <button type="button" class="btn ghost" style="padding:2px 8px;font-size:12px" data-action="del-custom" data-id="${c.id}">刪除</button>` : ''}</label>`;
   const uncheckedCourses = courseGroups.map(([, label, matches]) => {
-    const courses = uniqByName(byGrade(S.catalog.courses.filter(matches), p.grade), completed);
+    const courses = uniqByName(byGrade(S.catalog.courses.filter(matches), p.grade), completed)
+      .filter(c => !equivalentCourseIds(c, S.courseMap).some(id => completed.has(id)));   // 修過的同一門課（例如外系的向量分析）不再列出
     return `<details class="completed-group fold"><summary><b>${label}</b> <span class="small muted" data-gcount="${courses.length} 門可勾選">${courses.length} 門可勾選</span></summary>${courses.length ? `<div class="two-col">${courses.map(c => item(c, false)).join('')}</div>` : '<p class="small muted">目前沒有可勾選的課程。</p>'}</details>`;
   }).join('');
   const checkedCourses = courseGroups.map(([, label, matches]) => {
@@ -58,11 +59,12 @@ export function render() {
           <summary>＋ 找不到的課？自己新增</summary>
           <form data-form="custom-done" class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px;align-items:flex-end">
             <div class="field" style="flex:2 1 180px"><label for="cd-name">課名</label><input id="cd-name" name="name" class="input" required maxlength="40" placeholder="例如：羽球入門"></div>
+            <div class="field" style="flex:1 1 110px"><label for="cd-code">課號（選填）</label><input id="cd-code" name="code" class="input" maxlength="12" placeholder="例如：CC1234"></div>
             <div class="field" style="flex:0 1 90px"><label for="cd-credits">學分</label><input id="cd-credits" name="credits" class="input" type="number" min="0" max="10" value="2" required></div>
             <div class="field" style="flex:0 1 120px"><label for="cd-type">類別</label><select id="cd-type" name="type" class="input"><option value="elective">選修</option><option value="required">必修</option><option value="general">通識</option></select></div>
             <button class="btn">新增為已修</button>
           </form>
-          <p class="small muted">網站已經有的課、或你新增過的課會被擋下，請直接在上方搜尋勾選。</p>
+          <p class="small muted">網站已經有的課、或你新增過的課會被擋下，請直接在上方搜尋勾選。找不到的通識課直接在這裡新增；課號是 CC 或 GS 開頭的會自動算成通識。</p>
         </details>
       </div>
       <div class="card">
@@ -81,6 +83,8 @@ export function render() {
         </div>
         ${canStartNext ? '<p class="small muted">開始下學期選課前，記得先把這學期修完的課勾進「已修課程」。</p>' : ''}
       </div>
+      <div class="card"><h2>外觀</h2><p class="small muted">覺得顏色刺眼可以換成「柔和」；晚上看可以用「深色」。只影響這台裝置。</p>
+        <div class="theme-pick" role="group" aria-label="外觀主題">${[['', '預設'], ['soft', '柔和'], ['dark', '深色']].map(([v, l]) => `<button type="button" class="${(document.documentElement.dataset.theme || '') === v ? 'on' : ''}" data-action="set-theme" data-v="${v}" aria-pressed="${(document.documentElement.dataset.theme || '') === v}">${l}</button>`).join('')}</div></div>
       <div class="card">
         <h2>我的回報</h2>
         ${reports.length ? `<ul class="list">${reports.map(r => `<li class="list-item col"><div class="row between"><b class="small">${esc(r.type)}</b><span class="tag ${r.status === '已解決' ? 'green' : r.status === '處理中' ? '' : 'amber'}">${r.status}</span></div><div class="small">${esc(r.text)}</div>${r.reply ? `<div class="small reply">管理員回覆：${esc(r.reply)}</div>` : ''}<div class="small muted">${esc(r.createdAt)}</div></li>`).join('')}</ul>` : '<p class="small muted">還沒有回報。發現問題可以按右下角的「回報問題」。</p>'}
@@ -96,13 +100,19 @@ export function render() {
 export const actions = {
   async 'start-next'() {
     const next = selectSemester();
-    if (!confirm(`開始 ${next} 學期選課後，課表會清空重新排。這學期修完的課已經勾進「已修課程」了嗎？`)) return;
+    if (!await ask(`開始 ${next} 學期選課後，課表會清空重新排。這學期修完的課已經勾進「已修課程」了嗎？`)) return;
     await saveUser({ mode: 'select', semester: next, plan: [], feedbackDismissed: null });
     toast(`開始 ${next} 學期選課`);
     core.go('select');
   },
+  'set-theme'(el) {
+    const v = el.dataset.v;
+    if (v) document.documentElement.dataset.theme = v; else delete document.documentElement.dataset.theme;
+    try { v ? localStorage.setItem('dike-theme', v) : localStorage.removeItem('dike-theme'); } catch { /* 忽略 */ }
+    core.render();
+  },
   async 'reset-mock'() {
-    if (!confirm('確定要把模擬資料恢復成初始狀態嗎？')) return;
+    if (!await ask('確定要把模擬資料恢復成初始狀態嗎？')) return;
     db.resetAll(); S.ui = {};
     await auth.signOut();
     location.hash = '';
@@ -127,13 +137,16 @@ export const forms = {
       return;
     }
     const id = `my-${Date.now().toString(36)}`;
-    const cc = { id, name, credits: Number(fd.get('credits')) || 0, type: fd.get('type') };
+    const code = String(fd.get('code') || '').trim().toUpperCase();
+    const cc = { id, name, code, credits: Number(fd.get('credits')) || 0, type: /^(CC|GS)/.test(code) ? 'general' : fd.get('type') };   // CC、GS 一定是通識
     await saveUser({ customCourses: [...(p.customCourses || []), cc], completed: [...(p.completed || []), id] });
     toast(`已新增「${name}」為已修課程`); core.render();
   },
   async completed(fd) {
-    await saveUser({ completed: fd.getAll('completed') });
-    toast('已儲存已修課程'); core.render();
+    const { ids, dropped } = dedupeEquivalent(fd.getAll('completed'), S.courseMap, equivalentCourseIds);
+    await saveUser({ completed: ids });
+    toast(dropped.length ? `「${courseName(dropped[0][1])}」和「${courseName(dropped[0][0])}」是同一門課，學分只算一次，已只保留一門` : '已儲存已修課程');
+    core.render();
   }
 };
 

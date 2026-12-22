@@ -11,7 +11,7 @@ export const supabaseReady = () => !!(SUPABASE.url && SUPABASE.anonKey);
 // 免費專案一週沒有資料庫活動會暫停：每次有人打開網站就查一次小資料表（同一次造訪只查一次）
 let pinged = false;
 export function keepAlive() {
-  if (pinged || !supabaseReady()) return;
+  if (pinged || !supabaseReady() || /[?&]mock\b/.test(location.search)) return;   // 模擬模式不連線
   pinged = true;
   fetch(`${SUPABASE.url}/rest/v1/keepalive?select=id&limit=1`, { headers: { apikey: SUPABASE.anonKey } }).catch(() => {});
 }

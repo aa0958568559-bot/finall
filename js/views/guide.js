@@ -7,7 +7,7 @@ const pageLink = (path, title, description) => `<a class="guide-link" href="#/${
 export function render() {
   const selecting = S.user.mode !== 'semester';
   const semester = esc(S.user.semester);
-  return `<div class="page-head"><div><h1>使用說明</h1><p class="muted">從選課到考前複習，各項功能都整理在這裡。</p></div></div>
+  return `<div class="page-head"><div><h1>使用說明</h1><p class="muted">從選課到考前複習，各項功能都整理在這裡。</p></div><button class="btn secondary" data-action="tour-start">重看功能導覽</button></div>
     <div class="card guide-intro">
       <h2>先從這裡開始</h2>
       <p>目前是<strong>${selecting ? `${semester} 學期選課模式` : `${semester} 學期中模式`}</strong>。可用功能會依模式調整；選課模式可使用「選課助手」與「AI 選課」，確定課程後進入學期中模式。</p>

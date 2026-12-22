@@ -4,6 +4,7 @@ import { S, courseName, byGrade } from '../state.js';
 import { esc, progressBar, empty } from '../ui.js';
 import { graduationProgress, programProgress, extraRules, graduationRule } from '../logic/credits.js';
 import { equivalentCourseIds } from '../logic/schedule.js';
+import { sourceNote } from '../logic/sources.js';
 import { CORE_GROUP_LABEL } from '../services/data/official.js';
 
 const NAMES = { required: '必修（院訂・系訂・核心必選）', elective: '選修', general: '共同必修與通識' };
@@ -15,6 +16,7 @@ export function render() {
   const left = Math.max(0, g.total.need - g.total.done - g.total.doing);
   return `
     <div class="page-head"><div><h1>我的學分進度</h1><p class="muted">套用 ${esc(p.entryYear)} 學年度入學畢業規定・互相抵用的課只採計一門</p></div><a class="btn secondary" href="#/me">修改已修課程</a></div>
+    ${sourceNote('畢業規定')}
     <div class="card" style="margin-bottom:20px">
       <div class="row between"><h2>畢業學分</h2><b class="big-num">${g.total.done + g.total.doing} <span class="muted small">/ ${g.total.need}</span></b></div>
       ${progressBar(g.total.done, g.total.doing, g.total.need, true)}

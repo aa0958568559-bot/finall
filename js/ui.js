@@ -22,6 +22,25 @@ export function openModal(html, wide = false) {
   const f = back.querySelector('input, select, textarea, button');
   if (f) f.focus({ preventScroll: true });
 }
+// 取代瀏覽器內建的 confirm()：LINE、IG 等 App 內建瀏覽器常常把 confirm 直接擋掉（回傳 false），按鈕就像沒反應
+export function ask(message, okText = '確定', cancelText = '取消') {
+  return new Promise(resolve => {
+    const back = document.createElement('div');
+    back.className = 'modal-back ask-back';
+    back.innerHTML = `<div class="modal" role="alertdialog" aria-modal="true"><p class="ask-text">${esc(message)}</p>
+      <div class="row ask-btns"><button class="btn outline grow" data-ask="0">${esc(cancelText)}</button><button class="btn grow" data-ask="1">${esc(okText)}</button></div></div>`;
+    const done = v => { back.remove(); document.removeEventListener('keydown', key, true); resolve(v); };
+    const key = e => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
+    back.addEventListener('click', e => {
+      e.stopPropagation();
+      const b = e.target.closest('[data-ask]');
+      if (b) done(b.dataset.ask === '1'); else if (e.target === back) done(false);
+    });
+    document.addEventListener('keydown', key, true);
+    document.body.appendChild(back);
+    back.querySelector('[data-ask="1"]').focus({ preventScroll: true });
+  });
+}
 export function closeModal() { document.querySelectorAll('.modal-back').forEach(m => m.remove()); }
 export const modalHead = title => `<div class="modal-head"><h2>${esc(title)}</h2><button class="btn ghost small" data-action="close-modal">關閉</button></div>`;
 

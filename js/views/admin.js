@@ -2,12 +2,13 @@ import { applyGeRule } from '../services/data/official.js';
 // F02 註冊核可、F17 管理後台（內容審核、官方資料、問題回報、使用者與管理員傳承）
 import { db } from '../services/index.js';
 import { S, refresh, loadUser, courseName, nowSemester, selectSemester } from '../state.js';
-import { esc, toast, openModal, closeModal, modalHead, empty, filterBar } from '../ui.js';
+import { esc, toast, openModal, closeModal, modalHead, empty, filterBar, ask } from '../ui.js';
 import { kindOf, fTags, KINDS, KIND_LABEL, GRADES, DAYS_OPT } from '../logic/catalog.js';
 import { equivalentCourseIds, TYPE_LABEL, EXAM_TYPES, slotsText, semYear } from '../logic/schedule.js';
 import { shareText, ROLE_LABEL, REPORT_STATUS } from '../logic/share.js';
 import { core } from '../core.js';
 import { readZip } from '../logic/zip.js';
+import { parseOfferingLines } from '../logic/offeringParse.js';
 
 const TABS = [['overview', '總覽'], ['apply', '註冊申請'], ['content', '內容審核'], ['data', '官方資料'], ['reports', '問題回報'], ['users', '使用者管理'], ['news', '公告']];
 const PAGE_LABELS = { home: '首頁', select: '選課助手', ai: 'AI 選課', timetable: '我的課表', exams: '考古題庫', progress: '學分進度', me: '我的', admin: '管理後台' };
@@ -102,6 +103,13 @@ function data() {
   const sems = [...new Set(S.catalog.offerings.map(o => o.semester))].sort().reverse();
   const offs = S.catalog.offerings.filter(o => o.semester === a.sem);
   return `<div class="grid">
+    <div class="card"><h2>貼上學校開課資料（每學期更新用）</h2>
+      <p class="small muted">到學校課程查詢系統或 Excel，把開課表格整個複製貼到下面（每行一門課：課號、課名、學分、必／選、上課時間、老師、教室，順序不拘）。上課時間可以寫「1:56 3:5」「一567」「週五5,6」。先按「預覽」核對，沒問題再按「套用」。同一門課同一學期會覆蓋舊的時段；網站沒有的課會自動新增。</p>
+      <form data-form="ad-paste" class="stack">
+        <div class="row"><div class="field"><label for="ad-paste-sem">學期</label><input id="ad-paste-sem" name="semester" class="input" value="${esc(a.sem)}" pattern="\\d{3}-[12]" required placeholder="115-2"></div></div>
+        <textarea name="text" class="input" rows="6" required placeholder="GP3026	地震學	3	必	1:56 3:5	林彥宇	S-114"></textarea>
+        <button class="btn">預覽</button>
+      </form></div>
     <div class="card"><div class="card-head"><h2>課程</h2><button class="btn secondary small" data-action="ad-course-edit" data-id="">新增課程</button></div>
       ${filterBar('ad-courses', [['k', '類別', KINDS], ['g', '年級', GRADES]], '搜尋課名或課號')}
       ${byKind(S.catalog.courses, c => c, (c) => { const equivalents = equivalentCourseIds(c, S.courseMap); return `<li class="list-item" data-filter-item="${esc(c.name + ' ' + (c.code || '') + ' ' + c.id)}" data-f="${fTags(c)}"><div class="grow"><b>${esc(c.name)}</b><div class="small muted">${c.creditsUnknown ? '學分待確認' : c.credits + ' 學分'}・${TYPE_LABEL[c.type]}・建議 ${esc(c.grade)}${equivalents.length ? '・可抵用 ' + equivalents.map(courseName).join('、') : ''}</div></div><button class="btn ghost small" data-action="ad-course-edit" data-id="${c.id}">編輯</button></li>`; })}</div>
@@ -212,8 +220,27 @@ function gradEdit(y) {
 async function reload() { await preload(new URLSearchParams()); await refresh.catalog(); await refresh.exams(); await refresh.reviews(); core.render(); }
 
 export const actions = {
+  async 'ad-paste-apply'(el) {
+    const { sem, rows } = A().paste || {};
+    const ok = (rows || []).filter(r => !r.error);
+    if (!ok.length) return;
+    el.disabled = true;
+    let added = 0;
+    for (const r of ok) {
+      let id = r.courseId;
+      if (!id) {
+        id = (r.code || ('c-' + Date.now().toString(36) + added)).toLowerCase();
+        const type = /^(CC|GS)/.test(r.code) ? 'general' : r.kind === '必' ? 'required' : r.kind === '通' ? 'general' : 'elective';
+        await db.adminSaveCourse(uid(), applyGeRule({ id, name: r.name, code: r.code, credits: r.credits ?? 0, creditsUnknown: r.credits === null, type, category: '系選修', grade: '不限', terms: [Number(sem.slice(-1))], coreGroup: '', tags: [], equivalents: [], prereq: '' }));
+        added++;
+      }
+      await db.adminSaveOffering(uid(), { courseId: id, semester: sem, teacher: r.teacher || '待公告', room: r.room || '', slots: r.slots });
+    }
+    closeModal(); toast(`已更新 ${sem} 的 ${ok.length} 門課${added ? `（新增 ${added} 門課程）` : ''}`);
+    A().sem = sem; await reload();
+  },
   async 'ad-official'(el) {
-    if (!confirm('要匯入（或更新）地科系 111～115 學年度應修科目表與領域專長模組嗎？（課程、畢業門檻、學程，以及示範開課時段）')) return;
+    if (!await ask('要匯入（或更新）地科系 111～115 學年度應修科目表與領域專長模組嗎？（課程、畢業門檻、學程，以及示範開課時段）')) return;
     const label = el.textContent;
     el.disabled = true; el.textContent = '匯入中…';
     try {
@@ -224,7 +251,7 @@ export const actions = {
   },
   async 'ad-seed'(el) {
     if (!db.adminImportSeed) return;
-    if (!confirm('要匯入示範資料嗎？（課程、開課時段、學程、畢業門檻、示範考古題與評價）')) return;
+    if (!await ask('要匯入示範資料嗎？（課程、開課時段、學程、畢業門檻、示範考古題與評價）')) return;
     const label = el.textContent;
     el.disabled = true; el.textContent = '匯入中…';
     try {
@@ -235,14 +262,14 @@ export const actions = {
   },
   async 'ad-news-del'(el) {
     const n = (S.announcements || []).find(x => x.id === el.dataset.id);
-    if (!n || !confirm(`刪除公告「${n.title}」？刪除後大家都看不到了。`)) return;
+    if (!n || !await ask(`刪除公告「${n.title}」？刪除後大家都看不到了。`)) return;
     await db.adminDeleteAnnouncement(uid(), n.id);
     S.announcements = await db.listAnnouncements().catch(() => []);
     toast('已刪除公告'); core.render();
   },
   async 'ad-kick'(el) {
     const t = A().users.find(u => u.uid === el.dataset.uid);
-    if (!t || !confirm(`把「${t.name}」（${t.studentId}）踢出？對方會馬上不能使用網站。`)) return;
+    if (!t || !await ask(`把「${t.name}」（${t.studentId}）踢出？對方會馬上不能使用網站。`)) return;
     await db.adminSetStatus(uid(), t.uid, 'rejected');
     toast(`已踢出 ${t.name}`);
     await reload();
@@ -270,12 +297,12 @@ export const actions = {
   },
   'ad-course-edit'(el) { courseEdit(el.dataset.id); },
   'ad-off-edit'(el) { offeringEdit(el.dataset.id); },
-  async 'ad-off-del'(el) { if (!confirm('確定刪除這筆開課資料？')) return; await db.adminDeleteOffering(uid(), el.dataset.id); toast('已刪除'); await reload(); },
+  async 'ad-off-del'(el) { if (!await ask('確定刪除這筆開課資料？')) return; await db.adminDeleteOffering(uid(), el.dataset.id); toast('已刪除'); await reload(); },
   'ad-prog-edit'(el) { programEdit(el.dataset.id); },
   'ad-grad-edit'(el) { gradEdit(el.dataset.y); },
   async 'ad-transfer'(el) {
     const name = userName(el.dataset.uid);
-    if (!confirm(`確定把管理員權限移交給 ${name}？移交後你會變成一般學生，無法再進入管理後台。`)) return;
+    if (!await ask(`確定把管理員權限移交給 ${name}？移交後你會變成一般學生，無法再進入管理後台。`)) return;
     try { await db.adminTransfer(uid(), el.dataset.uid); } catch (e) { toast(e.message); return; }
     await loadUser();
     toast(`已移交給 ${name}`);
@@ -283,7 +310,27 @@ export const actions = {
   }
 };
 
+// 貼上開課資料：比對課號（沒有課號就比課名），回傳預覽用的列
+function matchPasted(rows) {
+  const byCode = new Map(S.catalog.courses.filter(c => c.code).map(c => [c.code.toUpperCase(), c]));
+  const norm = t => String(t || '').replace(/[\s　]/g, '');
+  return rows.map(r => {
+    const c = (r.code && byCode.get(r.code)) || S.catalog.courses.find(x => norm(x.name) === norm(r.name));
+    return { ...r, courseId: c?.id || '', isNew: !c };
+  });
+}
 export const forms = {
+  'ad-paste'(fd) {
+    const sem = fd.get('semester').trim();
+    const rows = matchPasted(parseOfferingLines(fd.get('text')));
+    A().paste = { sem, rows };
+    const ok = rows.filter(r => !r.error);
+    openModal(`${modalHead(`預覽 ${sem} 開課資料`)}
+      <p class="small">看得懂 ${ok.length} 行${rows.length - ok.length ? `，<b class="danger-text">${rows.length - ok.length} 行看不懂（不會套用）</b>` : ''}${ok.filter(r => r.isNew).length ? `；其中 ${ok.filter(r => r.isNew).length} 門是網站沒有的課，會新增` : ''}。</p>
+      <ul class="list">${rows.map(r => `<li class="list-item"><div class="grow"><b>${esc(r.isNew ? r.name : courseName(r.courseId))}</b> <span class="small muted">${esc(r.code)}</span>${r.isNew && !r.error ? ' <span class="tag amber">新課程</span>' : ''}
+        <div class="small ${r.error ? 'danger-text' : 'muted'}">${r.error ? esc(r.error) + '：' + esc(r.raw) : `${slotsText(r.slots)}${r.teacher ? '・' + esc(r.teacher) : ''}${r.room ? '・' + esc(r.room) : ''}${r.credits !== null ? '・' + r.credits + ' 學分' : ''}`}</div></div></li>`).join('')}</ul>
+      <button class="btn block" data-action="ad-paste-apply" ${ok.length ? '' : 'disabled'}>套用這 ${ok.length} 門課</button>`, true);
+  },
   async 'ad-news'(fd) {
     const title = fd.get('title').trim(), body = fd.get('body').trim();
     if (!title || !body) { toast('請填標題和內容'); return; }

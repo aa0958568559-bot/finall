@@ -1,7 +1,7 @@
 // F09 個人課表與事件、F10 匯出手機行事曆
 import { db } from '../services/index.js';
 import { S, offeringsOf, courseName } from '../state.js';
-import { esc, toast, timetable, empty, download } from '../ui.js';
+import { esc, toast, timetable, empty, download, ask } from '../ui.js';
 import { EVENT_TYPES, daysUntil, whenText, ymd, offeringOf, nextEventDate } from '../logic/schedule.js';
 import { buildIcs } from '../logic/ics.js';
 import { planItems } from './select.js';
@@ -53,7 +53,7 @@ export function render() {
 export const actions = {
   async 'del-event'(el) {
     const event = S.events.find(e => e.id === el.dataset.id);
-    if (!confirm(event?.repeatUntil ? '這是每週固定事件，刪除會移除整組重複安排。確定嗎？' : '確定刪除這筆考試或作業？')) return;
+    if (!await ask(event?.repeatUntil ? '這是每週固定事件，刪除會移除整組重複安排。確定嗎？' : '確定刪除這筆考試或作業？')) return;
     await db.deleteEvent(S.account.uid, el.dataset.id);
     S.events = S.events.filter(e => e.id !== el.dataset.id);
     toast('已刪除');

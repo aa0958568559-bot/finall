@@ -123,7 +123,7 @@ async function loadKit() {
     if (!exams.length && !notes.length && !s.cramMessages.some(m => m.role === 'user')) s.kit = 'none';
     else {
       const hasPersonalHints = s.cramMessages.some(m => m.role === 'user');
-      const cacheKey = `${courseId}__${examType}__v2`;   // v2：舊版可能存到 AI 失敗時的簡易版，改用新鍵重新整理
+      const cacheKey = `${courseId}__${examType}__v3`;   // v3：必考清單多了「出自哪幾份考古題」   // v2：舊版可能存到 AI 失敗時的簡易版，改用新鍵重新整理
       let kit = hasPersonalHints ? null : await db.getAiCache(S.account.uid, cacheKey);
       if (!kit || kit.examType !== examType || kit.generic) {
         // 初次分析最多讀 8 頁；後續對話用已整理內容與文字線索更新，避免反覆讀取大圖片。
@@ -177,7 +177,9 @@ function cramCard() {
   const tabs = [['must', '必考清單'], ['cards', '速記卡'], ['quiz', '快問快答']];
   let body = '';
   if (s.tab === 'must') {
-    body = `<ol class="must">${k.must.map(m => `<li><span class="grow">${esc(m.topic)}</span><span class="small muted">${m.total && m.count ? `${m.total} 份考 ${m.count} 次` : ''}</span>${m.total && m.count ? `<span class="bar"><i style="width:${Math.min(100, (m.count / m.total) * 100)}%"></i></span>` : ''}</li>`).join('')}</ol>
+    const srcLinks = m => (m.examIds || []).map(id => S.exams.find(e => e.id === id)).filter(Boolean)
+      .map(e => `<button class="linklike small" data-action="ex-view" data-id="${e.id}">${e.year || ''} ${esc(e.examType)}${e.title ? '・' + esc(e.title.slice(0, 12)) : ''}</button>`).join('、');
+    body = `<ol class="must">${k.must.map(m => `<li><span class="grow">${esc(m.topic)}${srcLinks(m) ? `<span class="must-src small">看原題：${srcLinks(m)}</span>` : ''}</span><span class="small muted">${m.total && m.count ? `${m.total} 份考 ${m.count} 次` : ''}</span>${m.total && m.count ? `<span class="bar"><i style="width:${Math.min(100, (m.count / m.total) * 100)}%"></i></span>` : ''}</li>`).join('')}</ol>
       <button class="btn block" data-action="cram-tab" data-v="cards">開始翻速記卡</button>`;
   } else if (s.tab === 'cards') {
     const [front, back] = k.cards[s.card];

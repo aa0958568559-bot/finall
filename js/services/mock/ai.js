@@ -149,7 +149,7 @@ export async function cramKit(courseName, exams, notes, options = {}) {
   const examType = options.examType || '期中考';
   const matched = exams.filter(e => e.examType === examType);
   const byType = matched.length
-    ? [{ topic: `${examType}歷年常見題型`, count: matched.length, total: matched.length }]
+    ? [{ topic: `${examType}歷年常見題型`, count: matched.length, total: matched.length, examIds: matched.slice(0, 6).map(e => e.id) }]
     : [{ topic: `依課程重點準備${examType}`, count: 0, total: 0 }];
   const noteLines = notes.flatMap(n => n.text.split(/[。！？]/).filter(Boolean)).slice(0, 6);
   const latestHint = [...(options.messages || [])].reverse().find(m => m.role === 'user')?.text || '';

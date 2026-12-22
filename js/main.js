@@ -17,11 +17,14 @@ import * as exams from './views/exams.js';
 import * as me from './views/me.js';
 import * as guide from './views/guide.js';
 import * as admin from './views/admin.js';
+import * as tour from './views/tour.js';
 
 const PAGES = { home, select, ai: aiView, timetable, exams, progress, me, guide, admin };
 const NAV = [['home', '首頁'], ['select', '選課助手'], ['ai', 'AI 選課'], ['timetable', '我的課表'], ['exams', '考古題庫'], ['progress', '學分進度'], ['me', '我的'], ['guide', '使用說明']];
 const BOTTOM = [['home', '首頁'], ['select', '選課'], ['timetable', '課表'], ['exams', '考古'], ['progress', '學分'], ['me', '我的']];
 const app = document.getElementById('app');
+// 外觀主題：預設／柔和／深色，記在這台瀏覽器
+try { const t = localStorage.getItem('dike-theme'); if (t) document.documentElement.dataset.theme = t; } catch { /* 忽略 */ }
 
 function parseHash() {
   const raw = location.hash.replace(/^#\/?/, '');
@@ -69,7 +72,7 @@ async function render() {
   const y = window.scrollY;
   app.innerHTML = shell(path, content);
   applyAllFilters();
-  if (!annPopupDone) { annPopupDone = true; home.popupAnnouncements(); }
+  if (!annPopupDone) { annPopupDone = true; if (!tour.maybeStart()) home.popupAnnouncements(); }   // 第一次來先看功能導覽，公告下次再跳
   window.scrollTo(0, core.keepScroll ? y : 0);
   core.keepScroll = true;
 }
@@ -105,6 +108,7 @@ function shell(active, content) {
       <div class="sidebar-foot">${auth.isMock ? '前端版本・使用模擬資料與模擬服務' : ''}</div>
     </aside>
     <main class="main">
+      ${new URLSearchParams(location.search).has('demo') ? `<div class="guest-bar demo-bar" role="status">🧪 體驗模式・全部是假資料，不會影響真正的網站<a class="btn ghost small" href="${location.pathname}">離開體驗模式</a></div>` : ''}
       ${u.role === 'guest' ? `<div class="guest-bar" role="status">👋 訪客模式・剩 <b data-guest-left>${gate.guestLeftMin()}</b> 分鐘，時間到會自動登出並刪除訪客資料。有問題請按右下角「回報問題」聯絡管理員。<button type="button" class="btn ghost small" data-action="logout">結束訪客</button></div>` : ''}
       <div class="topbar">
         <button type="button" class="nav-toggle" data-action="toggle-nav" aria-label="${navCollapsed() ? '展開左側選單' : '收合左側選單'}" title="${navCollapsed() ? '展開左側選單' : '收合左側選單'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
@@ -124,7 +128,7 @@ function shell(active, content) {
       ${content}
     </main>
     <nav class="bottom-nav" aria-label="主選單">${bottom.map(([k, l]) => `<a class="${k === active ? 'active' : ''}" href="#/${k}" ${k === active ? 'aria-current="page"' : ''}>${icon(k)}${l}</a>`).join('')}</nav>
-    <button class="fab" data-action="report">💬 回報問題</button>
+    <button class="fab" data-action="report" aria-label="回報問題" title="回報問題">💬<span class="fab-text"> 回報問題</span></button>
   </div>`;
 }
 
@@ -142,7 +146,7 @@ function reportModal() {
 }
 
 // ---------- 事件分派 ----------
-const actions = Object.assign({}, gate.actions, home.actions, select.actions, course.actions, aiView.actions, timetable.actions, exams.actions, me.actions, admin.actions, {
+const actions = Object.assign({}, tour.actions, gate.actions, home.actions, select.actions, course.actions, aiView.actions, timetable.actions, exams.actions, me.actions, admin.actions, {
   report: reportModal,
   'toggle-nav': toggleNav,
   'user-menu'(el) { toggleUserMenu(el.closest('.user-menu')); },

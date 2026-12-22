@@ -12,6 +12,12 @@ export const accounts = () => MOCK_ACCOUNTS;
 export function init(onChange) {
   listener = onChange;
   try { current = JSON.parse(localStorage.getItem(KEY)); } catch { current = null; }
+  // 體驗模式（?mock&demo）：直接用示範學生登入，外系同學、老師不用帳號也能完整試用（全部是假資料）
+  if (!current && new URLSearchParams(location.search).has('demo')) {
+    const a = MOCK_ACCOUNTS.find(x => x.uid === 'u-lin') || MOCK_ACCOUNTS[0];
+    current = { uid: a.uid, name: a.name, email: a.email };
+    try { localStorage.setItem(KEY, JSON.stringify(current)); } catch { /* 忽略 */ }
+  }
   listener(current);
 }
 

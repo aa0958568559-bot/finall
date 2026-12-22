@@ -88,7 +88,8 @@ export async function apply(u, account, form) {
   DB.users[u] = {
     interests: [], programs: [], completed: [], plan: [], unavailable: [], aiPrefs: { must: [], never: [], load: '適中' },
     ...(cur || {}), uid: u, email: account.email, name: form.name, studentId: form.studentId, entryYear: Number(form.entryYear),
-    status: 'pending', role: 'student', onboarded: false, createdAt: today()
+    status: !cur && /^1\d{2}60[257]\d{3}$/.test(form.studentId) && String(account.email || '').toLowerCase() === `${form.studentId}@g.ncu.edu.tw` ? 'approved' : 'pending',
+    role: 'student', onboarded: false, createdAt: today()
   };
   persist();
   return clone(DB.users[u]);

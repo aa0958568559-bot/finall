@@ -79,18 +79,22 @@ export async function getUser(u) {
   return v;
 }
 
+// 學校信箱就是「學號@g.ncu.edu.tw」；學號第 4～6 碼 602 地科、605 院學士、607 太空
+export const autoApprovable = (email, studentId) =>
+  /^1\d{2}60[257]\d{3}$/.test(String(studentId || '')) && String(email || '').toLowerCase() === `${studentId}@g.ncu.edu.tw`;
 export async function apply(u, account, form) {
   const cur = await getUser(u);
   if (cur && cur.status === 'approved') throw new Error('已經是核可的使用者');
   const boss = !cur && BOOTSTRAP_ADMINS.includes(account.email);
+  const auto = !cur && !boss && autoApprovable(account.email, form.studentId);   // 地科同學用學校信箱登入：直接通過
   const data = {
     interests: [], programs: [], completed: [], plan: [], unavailable: [], aiPrefs: { must: [], never: [], load: '適中' },
     ...(cur || {}), uid: u, email: account.email, name: form.name, studentId: form.studentId, entryYear: Number(form.entryYear),
-    status: boss ? 'approved' : 'pending', role: boss ? 'admin' : (cur?.role || 'student'), onboarded: false, createdAt: cur?.createdAt || today()
+    status: boss || auto ? 'approved' : 'pending', role: boss ? 'admin' : (cur?.role || 'student'), onboarded: false, createdAt: cur?.createdAt || today()
   };
   const b = writeBatch(fs);
   b.set(doc(fs, 'users', u), data);
-  if (boss) b.set(doc(fs, 'people', u), { name: data.name, entryYear: data.entryYear });
+  if (boss || auto) b.set(doc(fs, 'people', u), { name: data.name, entryYear: data.entryYear });
   await b.commit().catch(e => { throw PERM(e); });
   ME = data;
   return data;
